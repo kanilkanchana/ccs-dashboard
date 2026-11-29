@@ -1,13 +1,46 @@
 <?php
 namespace App\Http\Controllers;
 
-use App\Services\{CcsAdministration,CcsGmailDelivery,CcsNotificationAutomation,CcsNotificationGmail};
+use App\Services\{CcsAdministration,CcsGmailDelivery,CcsNotificationAutomation,CcsNotificationGmail,CcsStaffNotifications};
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\{DB,RateLimiter};
+use Illuminate\Http\JsonResponse;
 use RuntimeException;
 
 final class CcsNotificationController extends Controller
 {
+    /** Staff alerts are separate from the owner-only customer messaging settings. */
+    private function staffItems(Request $r): array
+    {
+        $user=$r->user('web');
+        abort_unless($user&&app(CcsAdministration::class)->can($user,'ccs.notifications.index'),403);
+        return app(CcsStaffNotifications::class)->items($user);
+    }
+    public function index(Request $r)
+    {
+        return view('ccs.notifications',['items'=>$this->staffItems($r)]);
+    }
+    public function count(Request $r): JsonResponse
+    {
+        $items=$this->staffItems($r);
+        $unread=count(array_filter($items,static fn($item)=>!$item['read']));
+        return new JsonResponse(['count'=>$unread,'unread'=>$unread,'total'=>count($items)]);
+    }
+    public function read(Request $r)
+    {
+        $items=$this->staffItems($r);
+        $data=$r->validate(['key'=>'sometimes|required|string|max:160']);
+        $key=$data['key']??null;
+        abort_if($key!==null&&!in_array($key,array_column($items,'key'),true),404);
+        $rows=[];
+        $at=now();
+        foreach($items as $item){
+            if($item['read']||($key!==null&&$item['key']!==$key))continue;
+            $rows[]=['user_id'=>(int)$r->user('web')->id,'notification_key'=>$item['key'],'read_at'=>$at];
+        }
+        if($rows)DB::table('ccs_notification_reads')->insertOrIgnore($rows);
+        return redirect()->route('ccs.notifications.index');
+    }
     private function owner(Request $r): void {abort_unless($r->user('web')&&app(CcsAdministration::class)->owner($r->user('web')),403);}
     private function respond(callable $callback)
     {

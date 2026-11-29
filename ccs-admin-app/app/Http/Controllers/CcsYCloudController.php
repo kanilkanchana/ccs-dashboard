@@ -74,11 +74,33 @@ final class CcsYCloudController extends Controller
         return $key;
     }
     private function write(string $key,array $v): void {DB::table('ccs_system_settings')->where('key',$key)->update(['value'=>json_encode($v,JSON_THROW_ON_ERROR),'updated_at'=>now()]);}
+    private function failedReceipt(array $receipt): bool
+    {
+        return in_array($receipt['status'],['FAILED','UNDELIVERED','CANCELED','CANCELLED'],true);
+    }
+    private function receiptMessage(array $receipt): string
+    {
+        $message='YCloud response: '.$receipt['status'].' | Message ID: '.$receipt['id'].'.';
+        if(!empty($receipt['error_code'])){
+            $message.=' Error: '.$receipt['error_code'].'.';
+            if($hint=CcsYCloud::failureHint($receipt['error_code']))$message.=' '.$hint;
+        }
+        return $message.' Check delivery history before sending again.';
+    }
     private function submit(string $event,array $v,callable $send): string
     {
         $key=$this->reserve($event,$v);
-        try{$receipt=$send('ccs-'.substr(hash('sha256',$event),0,40));$v['state']='submitted';$v['message_id']=$receipt['id'];$v['provider_status']=$receipt['status'];$v['error_code']=$receipt['error_code']??null;$this->write($key,$v);return 'YCloud response: '.$receipt['status'].' | Message ID: '.$receipt['id'].'. Check delivery history before sending again.';}
-        catch(\Throwable $e){$v['state']='review';$this->write($key,$v);throw new RuntimeException($this->safeError($e).' Attempt reserved for manual review; no automatic retry.');}
+        try{
+            $receipt=$send('ccs-'.substr(hash('sha256',$event),0,40));
+            $v['state']='submitted';$v['message_id']=$receipt['id'];$v['provider_status']=$receipt['status'];$v['error_code']=$receipt['error_code']??null;
+            $this->write($key,$v);
+        }catch(\Throwable $e){
+            $v['state']='review';$v['error_summary']=$this->safeError($e);$this->write($key,$v);
+            throw new RuntimeException($v['error_summary'].' Attempt reserved for manual review; no automatic retry.');
+        }
+        $message=$this->receiptMessage($receipt);
+        if($this->failedReceipt($receipt))throw new RuntimeException($message);
+        return $message;
     }
     public function send(Request $r)
     {
@@ -112,7 +134,7 @@ final class CcsYCloudController extends Controller
             $raw=DB::table('ccs_system_settings')->where('key',$d['key'])->value('value');$v=json_decode((string)$raw,true);
             if(!is_array($v)||empty($v['message_id']))throw new RuntimeException('No provider message ID. Check YCloud console for this attempt.');
             $receipt=app(CcsYCloud::class)->messageStatus($v['message_id']);$v['provider_status']=$receipt['status'];$v['error_code']=$receipt['error_code']??null;$this->write($d['key'],$v);
-            return redirect()->route('ccs.settings.ycloud.index')->with('ycloud_success','YCloud message status: '.$receipt['status']);
+            return redirect()->route('ccs.settings.ycloud.index')->with($this->failedReceipt($receipt)?'ycloud_error':'ycloud_success',$this->receiptMessage($receipt));
         }catch(\Throwable $e){return redirect()->route('ccs.settings.ycloud.index')->with('ycloud_error',$this->safeError($e));}
     }
 }

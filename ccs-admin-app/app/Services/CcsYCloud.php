@@ -42,13 +42,48 @@ final class CcsYCloud
             $res=$method==='GET'?$client->get('https://api.ycloud.com/v2/'.$path,$data):$client->post('https://api.ycloud.com/v2/'.$path,$data);
         } catch (\Throwable $e) { throw new RuntimeException('YCloud connection failed or timed out. For sending, check YCloud before retrying.'); }
         if (!$res->successful()) {
-            $code=(string)$res->json('error.code');
-            if(!preg_match('/^[A-Z0-9_]{1,64}$/D',$code))$code='API_ERROR';
-            throw new RuntimeException('YCloud HTTP '.$res->status().' ('.$code.'). Check the YCloud console.');
+            throw new RuntimeException(self::apiErrorMessage($res->status(),(array)$res->json(),$res->header('YCloud-Request-ID')));
         }
         $json=$res->json();
         if(!is_array($json))throw new RuntimeException('Unexpected YCloud response. Check YCloud before retrying.');
         return $json;
+    }
+    /** Only allowlisted identifiers and fixed guidance; never return raw provider error text. */
+    private static function apiErrorMessage(int $status,array $data,?string $headerRequestId=null): string
+    {
+        $error=is_array($data['error']??null)?$data['error']:[];
+        $meta=is_array($error['whatsappApiError']??null)?$error['whatsappApiError']:[];
+        $code=self::safeIdentifier($error['code']??null,'/^[A-Z0-9_]{1,64}$/D')??'API_ERROR';
+        $metaCode=self::safeIdentifier($meta['code']??null,'/^[0-9]{1,12}$/D');
+        $subcode=self::safeIdentifier($meta['error_subcode']??null,'/^[0-9]{1,12}$/D');
+        $requestId=self::safeIdentifier($error['requestId']??null,'/^req_[A-Za-z0-9_-]{1,100}$/D')
+            ??self::safeIdentifier($headerRequestId,'/^req_[A-Za-z0-9_-]{1,100}$/D');
+        $message='YCloud HTTP '.$status.' ('.$code.').';
+        if($metaCode!==null)$message.=' Meta code: '.$metaCode.'.';
+        if($subcode!==null)$message.=' Meta subcode: '.$subcode.'.';
+        if($requestId!==null)$message.=' Request ID: '.$requestId.'.';
+        return $message.' '.(self::failureHint($metaCode)??self::failureHint($code)??'Check the YCloud console before retrying.');
+    }
+    private static function safeIdentifier($value,string $pattern): ?string
+    {
+        if(!is_string($value)&&!is_int($value))return null;
+        $value=(string)$value;
+        return preg_match($pattern,$value)===1?$value:null;
+    }
+    public static function failureHint(?string $code): ?string
+    {
+        return match($code){
+            '131047'=>'The 24-hour customer-service window has expired. Send a new inbound WhatsApp message before attempting a text reply.',
+            '131042'=>'Meta reports a billing or payment eligibility issue. Check the WhatsApp payment settings.',
+            '131026'=>'Meta could not deliver the message. Check the recipient and provider details.',
+            'ACCOUNT_LIMITED'=>'Check YCloud account restrictions and test recipient eligibility.',
+            'BALANCE_INSUFFICIENT'=>'Check the YCloud wallet balance.',
+            'WHATSAPP_PHONE_NUMBER_UNAVAILABLE','WHATSAPP_WABA_UNAVAILABLE'=>'Check the sender and WhatsApp account status in YCloud.',
+            'WHATSAPP_TEMPLATE_UNAVAILABLE'=>'Check the template name, language and approval status.',
+            'UNAUTHORIZED','FORBIDDEN'=>'Check the API key or account permissions privately.',
+            'RECIPIENT_IN_BLOCK_LIST','RECIPIENT_UNSUBSCRIBED'=>'The recipient is blocked or has opted out. Do not bypass the restriction.',
+            default=>null,
+        };
     }
     public function balance(): array { return $this->request('GET','balance'); }
     public function templates(): array
@@ -111,8 +146,8 @@ final class CcsYCloud
     {
         $id=(string)($data['id']??'');
         if(!preg_match('/^[A-Za-z0-9_.:-]{1,250}$/D',$id))throw new RuntimeException('No usable YCloud message ID. Delivery is unknown; check YCloud before retrying.');
-        $status=strtoupper((string)($data['status']??'ACCEPTED'));
-        $error=(string)($data['errorCode']??$data['error']['code']??'');
-        return ['id'=>$id,'status'=>preg_match('/^[A-Z_]{1,32}$/D',$status)?$status:'ACCEPTED','error_code'=>preg_match('/^[A-Za-z0-9_]{1,64}$/D',$error)?$error:null];
+        $status=is_string($data['status']??null)?strtoupper($data['status']):'UNKNOWN';
+        $error=self::safeIdentifier($data['errorCode']??$data['error']['code']??null,'/^[A-Za-z0-9_]{1,64}$/D');
+        return ['id'=>$id,'status'=>preg_match('/^[A-Z_]{1,32}$/D',$status)?$status:'UNKNOWN','error_code'=>$error];
     }
 }
