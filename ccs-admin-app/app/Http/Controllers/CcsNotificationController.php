@@ -1,0 +1,53 @@
+<?php
+namespace App\Http\Controllers;
+
+use App\Services\{CcsAdministration,CcsGmailDelivery,CcsNotificationAutomation,CcsNotificationGmail};
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+use RuntimeException;
+
+final class CcsNotificationController extends Controller
+{
+    private function owner(Request $r): void {abort_unless($r->user('web')&&app(CcsAdministration::class)->owner($r->user('web')),403);}
+    private function respond(callable $callback)
+    {
+        try{$result=$callback();return redirect()->route('ccs.settings.ycloud.index')->with('ycloud_success',$result);}
+        catch(\Throwable $e){$error=get_class($e)===RuntimeException::class?$e->getMessage():'Notification operation failed. Review the provider or server logs privately; do not blindly retry.';return redirect()->route('ccs.settings.ycloud.index')->with('ycloud_error',$error);}
+    }
+    public function configure(Request $r)
+    {
+        $this->owner($r);
+        $d=$r->validate(['channel'=>'required|in:whatsapp,email','enabled'=>'nullable|in:1','kinds'=>'nullable|array|max:5','kinds.*'=>'in:'.implode(',',CcsNotificationAutomation::KINDS),'confirm'=>'required|accepted']);
+        return $this->respond(function()use($r,$d){
+            app(CcsNotificationAutomation::class)->configure($d['channel'],$d['kinds']??[],$r->boolean('enabled'));
+            return ucfirst($d['channel']).' automation settings saved. New events only; approved templates and verified/consented recipients are required. Check cron status below.';
+        });
+    }
+    public function consent(Request $r)
+    {
+        $this->owner($r);
+        $d=$r->validate(['customer_code'=>'required|string|max:100','action'=>'required|in:allow,revoke','confirmed_phone'=>'required_if:action,allow|nullable|string|max:30','consent_confirmed'=>$r->input('action')==='allow'?'required|accepted':'nullable']);
+        return $this->respond(function()use($r,$d){
+            app(CcsNotificationAutomation::class)->setConsent($d['customer_code'],$d['action']==='allow',(int)$r->user('web')->id,$d['confirmed_phone']??null);
+            return $d['action']==='allow'?'Customer WhatsApp opt-in saved for the confirmed number.':'Customer WhatsApp opt-in revoked.';
+        });
+    }
+    public function gmailCheck(Request $r)
+    {
+        $this->owner($r);
+        return $this->respond(function()use($r){
+            if(!RateLimiter::attempt('ccs-auto-gmail-check:'.$r->user('web')->id,3,static fn()=>true,60))throw new RuntimeException('Wait before checking Gmail again.');
+            return app(CcsNotificationGmail::class)->check();
+        });
+    }
+    public function gmailTest(Request $r)
+    {
+        $this->owner($r);$r->validate(['confirm'=>'required|accepted']);
+        return $this->respond(function()use($r){
+            if(!RateLimiter::attempt('ccs-auto-gmail-test:'.$r->user('web')->id,1,static fn()=>true,120))throw new RuntimeException('A test was attempted recently. Check the sender inbox first.');
+            app(CcsNotificationGmail::class)->check();
+            app(CcsGmailDelivery::class)->send((string)config('ccs_gmail.sender'),'CCS Solutions - Email API connection test','CCS Solutions Gmail API connection test. No customer data is included.');
+            return 'Gmail API accepted the test email. Check the configured sender inbox to verify delivery.';
+        });
+    }
+}

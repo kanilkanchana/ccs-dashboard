@@ -1,0 +1,16 @@
+/* R18 production: in-flow autocomplete menus remain within scrollable dialogs. */
+.ccs-r18-combo{display:block;position:relative;width:100%;min-width:0;max-width:100%;color:inherit;text-align:left}
+.ccs-r18-combo>.ccs-r18-input{display:block!important;box-sizing:border-box;width:100%!important;min-width:0!important;margin:0!important}
+.ccs-r18-panel[hidden]{display:none!important}
+.ccs-r18-panel{display:block;box-sizing:border-box;width:100%;margin-top:5px;border:1px solid #d6dce5;border-radius:9px;background:#fff;color:#20242b;box-shadow:0 7px 18px #0002;overflow:hidden}
+.ccs-r18-options{display:block;max-height:210px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.ccs-r18-option{display:flex;flex-direction:column;gap:3px;padding:10px 12px;cursor:pointer;line-height:1.35;border-bottom:1px solid #e9ecf0;white-space:normal;overflow-wrap:anywhere;font-size:.86rem;font-weight:400}
+.ccs-r18-option>strong{font-weight:650;color:inherit}.ccs-r18-option>small{font-size:.74rem;line-height:1.35;color:#586578}
+.ccs-r18-option:hover,.ccs-r18-option[aria-selected=true]{background:#fff0e0;color:#8a3600}
+.ccs-r18-status{display:block;padding:8px 12px;font-size:.73rem;line-height:1.4;color:#586578;font-weight:400;background:#f7f8fa}
+html.dark .ccs-r18-panel,html[data-ccs-theme=dark] .ccs-r18-panel{background:#1b1c20;color:#f5f5f5;border-color:#47494f;box-shadow:0 8px 22px #0006}
+html.dark .ccs-r18-option,html[data-ccs-theme=dark] .ccs-r18-option{border-color:#34363b}
+html.dark .ccs-r18-option>small,html[data-ccs-theme=dark] .ccs-r18-option>small{color:#aeb8c8}
+html.dark .ccs-r18-option:hover,html.dark .ccs-r18-option[aria-selected=true],html[data-ccs-theme=dark] .ccs-r18-option:hover,html[data-ccs-theme=dark] .ccs-r18-option[aria-selected=true]{background:#3d2a1b;color:#ffb36b}
+html.dark .ccs-r18-status,html[data-ccs-theme=dark] .ccs-r18-status{background:#151619;color:#aeb8c8}
+@media(max-width:600px){.ccs-r18-input{font-size:16px!important}.ccs-r18-options{max-height:180px}.ccs-r18-option{min-height:42px;justify-content:center}}

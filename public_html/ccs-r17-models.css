@@ -1,0 +1,8 @@
+/* R17: one catalog, existing vehicle fields remain editable. */
+.ccs-r17-model-picker{min-width:0;max-width:100%;margin:0 0 10px;padding:12px;border:1px solid rgba(148,163,184,.3);border-radius:10px;background:rgba(148,163,184,.065);color:inherit}
+.ccs-r17-model-picker>label{display:grid!important;gap:7px;align-items:start!important;font-size:.82rem;font-weight:650;line-height:1.35;color:inherit}
+.ccs-r17-model-select{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;min-height:42px!important;padding:9px 12px!important;border-radius:8px!important;font:inherit!important;text-overflow:ellipsis;cursor:pointer;box-sizing:border-box!important}
+.ccs-r17-model-picker>small{display:block;margin-top:7px;font-size:.74rem;line-height:1.4;opacity:.78;color:inherit}
+.ccs-r17-model-picker:focus-within{border-color:#e9a324;box-shadow:0 0 0 2px rgba(233,163,36,.13)}
+.ccs-v2-live .ccs-r17-model-picker{grid-column:1/-1}
+@media(max-width:600px){.ccs-r17-model-picker{padding:10px}.ccs-r17-model-select{font-size:16px!important}}

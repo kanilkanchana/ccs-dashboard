@@ -1,0 +1,9 @@
+# CCS R17 retired About Us route
+RewriteEngine On
+RewriteRule ^about(?:[-_]?us)?(?:\.html?|/index\.html?)?/?$ / [R=302,L,NC]
+
+
+# CCS production: block sensitive file types from direct HTTP access.
+<FilesMatch "(?i)(^\.(env|git)|\.(sqlite3?|db|sql|ini|log|bak|key|phar)(-[a-z]+)?$|^ccs-gmail-token$)">
+    Require all denied
+</FilesMatch>
