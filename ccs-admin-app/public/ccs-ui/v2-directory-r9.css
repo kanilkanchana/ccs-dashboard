@@ -1,0 +1,41 @@
+/* R9: compact, responsive V2 directory forms. No theme or print modifications. */
+@media screen {
+body.ccs-v2-live #ccsPageContent dialog.r9-directory-dialog[open]{width:min(780px,var(--ccs-window-width,calc(100vw - 24px)))!important;height:auto!important;min-height:0!important;max-height:var(--ccs-window-height,calc(100vh - 24px))!important;display:flex!important;flex-direction:column;overflow:hidden!important;padding:0!important;box-sizing:border-box;}
+body.ccs-v2-live #ccsPageContent .r9-directory-dialog>.modalhead{display:flex!important;flex-wrap:nowrap!important;align-items:flex-start;justify-content:space-between;flex:0 0 auto;padding:16px 20px;border-bottom:1px solid var(--v2-line,var(--line));gap:12px}
+#ccsPageContent .r9-directory-dialog .modalhead h2{margin:0;font-size:clamp(20px,2vw,25px);line-height:1.25}
+#ccsPageContent .r9-directory-dialog .modalhead>button{flex:none}
+#ccsPageContent .r9-subtitle{margin:4px 0 0;color:var(--v2-muted,var(--muted));font-size:13px;line-height:1.45}
+body.ccs-v2-live #ccsPageContent .r9-directory-dialog>form.r9-directory-form{display:flex!important;flex-direction:column;margin:0!important;padding:0!important;flex:1 1 auto;min-height:0;overflow:hidden!important}
+body.ccs-v2-live #ccsPageContent .r9-directory-dialog .r9-body{display:block!important;flex:1 1 auto;min-height:0;overflow:auto!important;padding:20px!important;overscroll-behavior:contain;scrollbar-gutter:stable}
+#ccsPageContent .r9-directory-dialog :is(.formgrid,.directory-fields,.r9-rule-grid){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;align-items:start;padding:0;margin:0}
+#ccsPageContent .r9-directory-dialog :is(.field,.r9-field,.directory-fields>div){display:block!important;min-width:0;margin:0!important}
+#ccsPageContent .r9-directory-dialog :is(.r9-wide,.wide){grid-column:1/-1}
+#ccsPageContent .r9-directory-dialog :is(.field,.r9-field,.directory-fields>div)>label{display:block;font-size:13px;font-weight:600;margin:0 0 6px;line-height:1.4;color:var(--v2-ink,var(--ink))}
+#ccsPageContent .r9-directory-dialog :is(input:not([type=checkbox]):not([type=hidden]),select,textarea){width:100%;min-width:0;box-sizing:border-box;margin:0;line-height:1.45;min-height:42px}
+#ccsPageContent .r9-directory-dialog textarea{resize:vertical;min-height:60px}
+#ccsPageContent .r9-directory-dialog :is(.r9-field,.field)>small:not(.r9-field-error),#ccsPageContent .r9-directory-dialog .r9-check-card small{display:block;font-size:12px;line-height:1.45;margin:5px 0 0;color:var(--v2-muted,var(--muted));overflow-wrap:anywhere}
+#ccsPageContent .r9-directory-dialog .r9-copy-phone{display:inline-flex!important;width:auto!important;padding:4px 0!important;margin:5px 0 0!important;background:transparent!important;border:0!important;color:#f97316!important;min-height:0!important;font-size:12px;font-weight:600;cursor:pointer}
+#ccsPageContent .r9-directory-dialog .r9-rules{display:block;border:1px solid var(--v2-line,var(--line));background:var(--v2-panel,var(--panel));border-radius:12px;margin:18px 0 0;padding:0;overflow:hidden}
+#ccsPageContent .r9-directory-dialog .r9-rules>summary{display:list-item;padding:13px 15px;font-size:14px;line-height:1.4;font-weight:650;cursor:pointer;color:var(--v2-ink,var(--ink))}
+#ccsPageContent .r9-directory-dialog .r9-rules[open]>summary{border-bottom:1px solid var(--v2-line,var(--line))}
+#ccsPageContent .r9-directory-dialog .r9-rule-grid{padding:14px!important}
+#ccsPageContent .r9-directory-dialog .r9-check-card{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;gap:12px;border:1px solid var(--v2-line,var(--line));background:var(--v2-bg,var(--bg));border-radius:9px;margin:0;padding:12px;font-size:13px;line-height:1.45;cursor:pointer;min-width:0;grid-column:1/-1}
+#ccsPageContent .r9-directory-dialog .r9-check-card>span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+#ccsPageContent .r9-directory-dialog .r9-check-card input{width:18px!important;height:18px!important;min-width:18px!important;min-height:18px!important;flex:none!important;margin:0!important;padding:0!important;accent-color:#f97316;cursor:pointer}
+#ccsPageContent .r9-directory-dialog .r9-confirm{margin-top:14px;border-color:#f9731666}
+#ccsPageContent .r9-directory-dialog .r9-field-error{display:block!important;color:var(--ccs-feedback-red,#b42318)!important;font-size:12px;line-height:1.4;margin:5px 0 0!important;padding:0;background:none!important;border:0!important;overflow-wrap:anywhere;white-space:normal;font-weight:500}
+#ccsPageContent .r9-directory-dialog [aria-invalid=true]:not([type=checkbox]){border:1px solid #e06460!important;outline:1px solid #e06460!important;outline-offset:-1px;}
+#ccsPageContent .r9-directory-dialog .r9-check-card:has([aria-invalid=true]){border-color:#e06460!important}
+#ccsPageContent .r9-directory-dialog .r9-error-summary{box-sizing:border-box;flex:none!important;max-height:110px;overflow:auto;border:1px solid #d64b4666;border-radius:8px;margin:0 0 12px;padding:9px 12px;color:var(--ccs-feedback-red,#b42318);background:var(--ccs-feedback-bg,#fff1f0);font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+#ccsPageContent .r9-directory-dialog .r9-error-summary p{margin:0;font-size:inherit;line-height:inherit}
+#ccsPageContent .r9-directory-dialog [hidden]{display:none!important}
+#ccsPageContent .r9-directory-dialog .search-dropdown{position:relative;min-width:0}
+#ccsPageContent .r9-directory-dialog .search-dropdown-menu{max-height:210px;overflow:auto!important;z-index:40}
+#ccsPageContent .r9-directory-dialog .search-dropdown-menu button{min-height:38px!important;white-space:normal}
+body.ccs-v2-live #ccsPageContent .r9-directory-dialog .modalfoot{display:flex!important;flex:0 0 auto;position:static!important;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:9px;border-top:1px solid var(--v2-line,var(--line));background:var(--v2-panel,var(--panel));padding:12px 20px!important;margin:0!important;}
+#ccsPageContent .r9-directory-dialog .modalfoot button{min-height:42px;cursor:pointer}
+/* The legacy recovery banner was a full-height flex child inside certain dialogs. */
+body.ccs-v2-live dialog .ccs-dialog-errors,body.ccs-v2-live dialog #ccsValidationErrors{flex:0 0 auto!important;height:auto!important;min-height:0!important;max-height:130px!important;overflow:auto!important;align-self:stretch;font-size:13px;line-height:1.45;margin:8px 0!important;}
+@media(max-width:600px){#ccsPageContent .r9-directory-dialog :is(.formgrid,.directory-fields,.r9-rule-grid){grid-template-columns:minmax(0,1fr)!important;gap:12px}body.ccs-v2-live #ccsPageContent .r9-directory-dialog .r9-body{padding:12px!important}body.ccs-v2-live #ccsPageContent .r9-directory-dialog>.modalhead,body.ccs-v2-live #ccsPageContent .r9-directory-dialog .modalfoot{padding:11px 12px!important}#ccsPageContent .r9-directory-dialog .modalfoot button{flex:1 1 auto}}
+@media(max-height:360px){body.ccs-v2-live #ccsPageContent dialog.r9-directory-dialog[open]{display:block!important;overflow:auto!important}body.ccs-v2-live #ccsPageContent .r9-directory-dialog>form.r9-directory-form{overflow:visible!important;display:block!important}body.ccs-v2-live #ccsPageContent .r9-directory-dialog .r9-body{overflow:visible!important}}
+}
