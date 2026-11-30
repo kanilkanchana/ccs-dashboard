@@ -1,5 +1,0 @@
-<?php
-if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
-foreach(['artisan','vendor/autoload.php','app/Services/CcsUiRoutes.php','resources/views/ccs/layouts/desktop.blade.php','resources/views/ccs/layouts/touch.blade.php','public/ccs-ui/workspace-v91-responsive.css'] as $f)if(!is_file(__DIR__.'/'.$f)){fwrite(STDERR,"Missing $f. Install v90 and merge laravel-update CONTENTS into existing project root.\n");exit(1);}
-require __DIR__.'/vendor/autoload.php';$app=require __DIR__.'/bootstrap/app.php';$kernel=$app->make(Illuminate\Contracts\Console\Kernel::class);
-try{$kernel->bootstrap();$blade=$app->make('blade.compiler');foreach(['layouts/desktop','layouts/touch','settings'] as $view)token_get_all($blade->compileString(file_get_contents(__DIR__.'/resources/views/ccs/'.$view.'.blade.php')),TOKEN_PARSE);$code=$kernel->call('optimize:clear');echo $kernel->output();if($code===0)echo "v91 installed. Mode buttons: System Settings > Appearance & Themes. Copy public assets to admin public root and Ctrl+F5. No data/migrations changed.\n";exit($code);}catch(Throwable $e){fwrite(STDERR,$e->getMessage()."\n");exit(1);}
