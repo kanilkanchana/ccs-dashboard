@@ -2,6 +2,11 @@
 @section('title', __('Stocks'))
 @section('body-class', 'ccs-directory-page')
 @section('content')
+{{-- CCS_R68_STOCK --}}
+@include('ccs.partials.r68-stock-style')
+{{-- CCS_R70_STOCK_SIDE --}}
+@include('ccs.partials.r70-stock-side')
+<div class="r68-page r70-inventory">
 @php
     $allStockForChart = \Illuminate\Support\Facades\DB::table('inventory_items')
         ->where('active', true)
@@ -19,6 +24,7 @@
     <p>{{ __('Track spare parts, Item Codes, quantities, and reorder levels.') }}</p>
   </div>
   <div class="actions">
+    <a class="btn secondary" href="{{ route('ccs.stock.movements') }}">{{ __('Daily Stock Movements') }}</a>
     <a class="btn secondary" href="{{ route('ccs.pos') }}">{{ __('POS Sale') }}</a>
     <button type="button" class="btn primary" data-r3-open="newStock">+ {{ __('New stock item') }}</button>
   </div>
@@ -29,12 +35,12 @@
   <div class="card kpi"><div class="kpi-top">{{ __('Stock items') }}</div><strong>{{ $metrics->total ?? 0 }}</strong><small>{{ __('Product catalog') }}</small></div>
   <div class="card kpi"><div class="kpi-top">{{ __('Units in stock') }}</div><strong>{{ $metrics->remaining ?? 0 }}</strong><small>{{ __('Available units') }}</small></div>
   <div class="card kpi"><div class="kpi-top">{{ __('Stock value') }}</div><strong>LKR {{ number_format($metrics->value ?? 0, 2) }}</strong><small>{{ __('At recorded cost') }}</small></div>
-  <div class="card kpi"><div class="kpi-top">{{ __('Low stock') }}</div><strong>{{ $allStockForChart->filter(fn($i) => (int)$i->quantity_on_hand <= (int)$i->reorder_level)->count() }}</strong><small>{{ __('Reorder required') }}</small></div>
+  <div class="card kpi"><div class="kpi-top">{{ __('Low stock') }}</div><strong>{{ (int)($metrics->low ?? 0) + (int)($metrics->empty ?? 0) }}</strong><small>{{ __('Reorder required') }}</small></div>
 </div>
 
 <div class="stock-split">
   <div class="stock-left">
-    <section class="card" style="padding:16px">
+    <section class="card r70-stock-table-card" style="padding:16px">
       <form method="GET" action="{{ route('ccs.stock') }}" class="filters" style="margin-bottom:14px">
         <input type="search" name="q" value="{{ $q }}" placeholder="{{ __('Search by name, Item Code, barcode or serial...') }}">
         <select name="stock_status">
@@ -45,8 +51,8 @@
         </select>
         <button type="submit" class="btn">{{ __('Search') }}</button>
       </form>
-      <div class="tablewrap">
-        <table class="tbl">
+      <div class="r68-table-wrap">
+        <table class="r68-table r68-inventory-table" data-ccs-grid-skip>
           <thead>
             <tr>
               <th>{{ __('Item Name') }}</th>
@@ -54,9 +60,10 @@
               <th>{{ __('Category') }}</th>
               <th>{{ __('Available Qty') }}</th>
               <th>{{ __('Min Level') }}</th>
-              <th>{{ __('Unit Price') }}</th>
-              <th>{{ __('Selling Price') }}</th>
+              <th>{{ __('Unit Price') }} (LKR)</th>
+              <th>{{ __('Selling Price') }} (LKR)</th>
               <th>{{ __('Status') }}</th>
+              <th>{{ __('Restock') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -65,7 +72,7 @@
               $rem = (int)$part->quantity_on_hand;
               $min = (int)$part->reorder_level;
               $stLabel = !$part->active ? 'Inactive' : ($rem === 0 ? 'Out of Stock' : ($rem <= $min ? 'Low stock' : 'In stock'));
-              $stCls = $rem <= $min ? 'orange' : 'green';
+              $stCls = !$part->active ? 'inactive' : ($rem <= 0 ? 'out' : ($rem <= $min ? 'low' : 'in'));
               $val = $part->purchase_price_lkr === null ? 0 : $rem * (float)$part->purchase_price_lkr;
             @endphp
             <tr class="row-clickable {{ $loop->first ? 'row-selected' : '' }}"
@@ -79,17 +86,18 @@
                 data-price="LKR {{ number_format((float)($part->selling_price_lkr ?? 0), 2) }}"
                 data-value="LKR {{ number_format($val, 2) }}"
                 data-status="{{ __($stLabel) }}">
-              <td><b>{{ $part->name }}</b></td>
-              <td><span class="code-tag">{{ $part->sku }}</span></td><td>{{ $part->barcode ?: '—' }}</td><td>{{ $part->condition ?: '—' }}</td>
-              <td>{{ $part->category ?: '—' }}</td>
-              <td><b>{{ $rem }}</b></td>
-              <td>{{ $min }}</td>
-              <td>LKR {{ number_format((float)($part->purchase_price_lkr ?? 0), 2) }}</td>
-              <td>LKR {{ number_format((float)($part->selling_price_lkr ?? 0), 2) }}</td>
-              <td><span class="badge {{ $stCls }}">{{ __($stLabel) }}</span></td>
+              <td data-label="{{ __('Item Name') }}"><b>{{ $part->name }}</b></td>
+              <td data-label="{{ __('Item Code') }}"><span class="code-tag">{{ $part->sku }}</span></td><td data-label="{{ __('Barcode') }}">{{ $part->barcode ?: '—' }}</td><td data-label="{{ __('Condition') }}">{{ $part->condition ?: '—' }}</td>
+              <td data-label="{{ __('Category') }}">{{ $part->category ?: '—' }}</td>
+              <td data-label="{{ __('Available Qty') }}" class="r68-number"><b>{{ $rem }}</b></td>
+              <td data-label="{{ __('Min Level') }}" class="r68-number">{{ $min }}</td>
+              <td data-label="{{ __('Unit Price') }} (LKR)" class="r68-number">{{ $part->purchase_price_lkr===null?'—':number_format((float)$part->purchase_price_lkr,2) }}</td>
+              <td data-label="{{ __('Selling Price') }} (LKR)" class="r68-number">{{ number_format((float)($part->selling_price_lkr ?? 0),2) }}</td>
+              <td data-label="{{ __('Status') }}"><span class="r68-status {{ $stCls }}">{{ __($stLabel) }}</span></td>
+              <td data-label="{{ __('Restock') }}">@if(app(\App\Services\CcsAdministration::class)->can(auth()->user(),'ccs.stock.receive','POST'))<a class="r68-restock-btn" href="{{ route('ccs.stock.restock',$part->id) }}" onclick="event.stopPropagation()" aria-label="{{ __('Restock') }} {{ $part->name }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>{{ __('Restock') }}</a>@else<span>—</span>@endif</td>
             </tr>
           @empty
-            <tr><td colspan="10"><div class="empty">{{ __('No matching stock items.') }}</div></td></tr>
+            <tr class="r68-empty-row"><td colspan="11"><div class="empty">{{ __('No matching stock items.') }}</div></td></tr>
           @endforelse
           </tbody>
         </table>
@@ -97,7 +105,7 @@
       <div style="margin-top:12px">{{ $parts->links() }}</div>
     </section>
 
-    <section class="card" style="padding:18px">
+    <section class="card r70-stock-chart-card" style="padding:18px">
       <h2 style="margin:0 0 4px">{{ __('Stock quantities by item') }}</h2>
       <p class="mini" style="margin:0 0 12px">{{ __('Live available units vs minimum stock level from database') }}</p>
       <div class="stock-chart-wrap">
@@ -140,11 +148,12 @@
       <div class="stock-detail-row"><span>{{ __('Unit Price') }}</span><b id="v2SpCost">{{ $firstPart ? 'LKR ' . number_format((float)($firstPart->purchase_price_lkr ?? 0), 2) : '—' }}</b></div>
       <div class="stock-detail-row"><span>{{ __('Selling Price') }}</span><b id="v2SpPrice">{{ $firstPart ? 'LKR ' . number_format((float)($firstPart->selling_price_lkr ?? 0), 2) : '—' }}</b></div>
       <div class="stock-detail-row"><span>{{ __('Stock Value') }}</span><b id="v2SpValue">{{ $firstPart ? 'LKR ' . number_format((int)$firstPart->quantity_on_hand * (float)($firstPart->purchase_price_lkr ?? 0), 2) : '—' }}</b></div>
-      <div class="stock-detail-row"><span>{{ __('Stock Status') }}</span><b id="v2SpStatus">{{ $firstPart ? ((int)$firstPart->quantity_on_hand <= (int)$firstPart->reorder_level ? __('Low stock') : __('In stock')) : '—' }}</b></div>
+      <div class="stock-detail-row"><span>{{ __('Stock Status') }}</span><b id="v2SpStatus">{{ $firstPart ? (!$firstPart->active ? __('Inactive') : ((int)$firstPart->quantity_on_hand <= 0 ? __('Out of Stock') : ((int)$firstPart->quantity_on_hand <= (int)$firstPart->reorder_level ? __('Low stock') : __('In stock')))) : '—' }}</b></div>
     </div>
   </section>
 </div>
 
+</div>
 <dialog class="directory-dialog r3-record-dialog r8-stock-dialog" id="newStock" aria-labelledby="r8StockTitle">
   <div class="modalhead"><div><h2 id="r8StockTitle">{{ __('New Stock Item') }}</h2><p class="muted r8-stock-subtitle">{{ __('Add item details, opening quantity and serial numbers.') }}</p></div><button type="button" class="btn secondary" data-r3-close aria-label="{{ __('Close') }}">✕</button></div>
   <form method="POST" action="{{ route('ccs.stock.create') }}" id="r7StockForm" class="r8-stock-form" data-r8-stock-create>
@@ -204,6 +213,8 @@ function selectV2StockRow(tr) {
   tr.classList.add('row-selected');
   document.getElementById('v2SpName').textContent = tr.dataset.name;
   document.getElementById('v2SpCode').textContent = tr.dataset.code;
+  document.getElementById('v2SpBarcode').textContent = tr.dataset.barcode;
+  document.getElementById('v2SpCondition').textContent = tr.dataset.condition;
   document.getElementById('v2SpCategory').textContent = tr.dataset.category;
   document.getElementById('v2SpQty').textContent = tr.dataset.qty;
   document.getElementById('v2SpMin').textContent = tr.dataset.min;

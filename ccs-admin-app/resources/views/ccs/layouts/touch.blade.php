@@ -22,6 +22,13 @@ $ccsTouch = true;
   <script src="{{ asset('ccs-ui/workspace-v106-dialog-errors.js') }}?v=106" defer></script>
   @include('ccs.partials.feedback')
   @include('ccs.partials.plate-typing')
+    @include('ccs.partials.r56-neutral-grid')
+
+@include('ccs.partials.r62-connectivity')
+
+@include('ccs.partials.r64-smart-sync')
+
+@include('ccs.partials.r65-settings-style')
 </head>
 <body class="@yield('body-class') ccs-touch-mode">
   <div class="wrap">

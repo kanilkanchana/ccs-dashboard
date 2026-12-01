@@ -34,7 +34,11 @@ class CcsStockService
             $warranty=app(CcsStockWarrantyService::class)->snapshot($part->default_warranty_rule_id);
             $line=array_merge($line,['requires_serial'=>(bool)$part->has_serial,'is_battery_module'=>(bool)$part->is_battery_module,'sale_warranty_rule_id'=>$part->default_warranty_rule_id,'sale_warranty_snapshot'=>$warranty?json_encode($warranty,JSON_UNESCAPED_UNICODE):null]);
             $line=array_merge($line,['inventory_item_id'=>$part->id,'stock_unit_id'=>$unitId?:null,'serial_number'=>$serial,'stock_managed'=>true,'item_origin'=>'stock',
-                'description'=>$part->name,'unit_price_lkr'=>(float)$part->selling_price_lkr,'line_total_lkr'=>round($line['quantity']*(float)$part->selling_price_lkr,2),
+                'description'=>$part->name,'unit_price_lkr'=>(float)$part->selling_price_lkr,
+                'line_total_lkr'=>CcsInvoiceCorrectionMath::decimal(CcsInvoiceCorrectionMath::lineTotal(
+                    CcsInvoiceCorrectionMath::cents($line['quantity']), CcsInvoiceCorrectionMath::cents($part->selling_price_lkr)
+                )),
+                'unit_cost_lkr'=>$part->purchase_price_lkr,
                 'item_year'=>$part->item_year,'item_condition'=>$part->condition,'item_supplier'=>$part->supplier]);
         }unset($line);return $lines;
     }
@@ -76,8 +80,22 @@ class CcsStockService
         }
         return $lines;
     }
-    public function finalize(int $invoiceId): void {
-        DB::table('stock_units')->where('invoice_id',$invoiceId)->where('status','reserved')->update(['status'=>'sold','updated_at'=>now()]);
+    public function finalize(int $invoiceId, int $userId): void {
+        $invoice = DB::table('invoices')->find($invoiceId);
+        foreach (DB::table('invoice_items')->where('invoice_id', $invoiceId)->where('stock_managed', true)->get() as $line) {
+            if ($line->stock_unit_id) {
+                $updated = DB::table('stock_units')->where('id', $line->stock_unit_id)
+                    ->where('invoice_id', $invoiceId)->where('status', 'reserved')
+                    ->update(['status' => 'sold', 'updated_at' => now()]);
+                if ($updated !== 1) $this->fail('A reserved serial changed. Check the draft before finalizing.');
+            }
+            DB::table('stock_movements')->insert([
+                'inventory_item_id' => $line->inventory_item_id, 'repair_job_id' => $invoice->repair_job_id,
+                'recorded_by' => $userId, 'quantity_change' => 0, 'reason' => 'pos_reservation_sold',
+                'notes' => 'Invoice '.$invoice->invoice_number.' / Item '.$line->id,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
     }
     public function releaseDraft(object $invoice,int $userId): void {
         $lines=DB::table('invoice_items')->where('invoice_id',$invoice->id)->where('stock_managed',true)->orderBy('inventory_item_id')->get();

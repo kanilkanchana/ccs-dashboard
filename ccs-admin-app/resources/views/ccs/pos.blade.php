@@ -71,6 +71,10 @@
 @container(max-width:315px){#ccsPageContent #ccsPos #r51PaymentFields .r51-field-row{grid-template-columns:minmax(0,1fr)!important;}}
 @media(max-width:360px){#ccsPageContent #ccsPos #r51PaymentFields .r51-field-row{grid-template-columns:minmax(0,1fr)!important;}}
 </style>
+ <input type="hidden" name="displayed_tax_rate_bps" id="ccsPosTaxRate" value="{{ config('ccs_finance.pos_tax_rate_bps', 0) }}">
+ @if(config('ccs_finance.pos_tax_rate_bps', 0) > 0)
+ <div class="pos-money"><span>{{ __('Tax') }}</span><strong id="ccsPosTaxAmount">Rs. 0.00</strong></div>
+ @endif
  <div class="pos-total"><div class="pos-money"><span>{{ __('Grand Total') }}</span><strong id="grandText">Rs. 0.00</strong></div></div>
  <div class="r22-pos-breakdown" aria-live="polite"><div class="pos-money"><span>Amount given</span><strong id="r22Given">Rs. 0.00</strong></div><div class="pos-money"><span>Payment to apply</span><strong id="r22Applied">Rs. 0.00</strong></div><div class="pos-money" id="changeRow"><span id="changeLabel">Change to customer</span><strong id="changeText">Rs. 0.00</strong></div><div class="pos-money" id="r22DueRow"><span>Outstanding after payment</span><strong id="r22Due">Rs. 0.00</strong></div><small id="r22PaymentNote" class="pos-hint" role="status">Payment is recorded only after finalizing.</small></div>
 <label class="pos-loan-box pos-credit-switch" for="isCreditSaleCheckbox"><input type="checkbox" id="isCreditSaleCheckbox" name="is_credit_sale" value="1"><span>{{ __('Give on Loan (Credit)') }}</span></label>
@@ -473,7 +477,8 @@ const $=id=>document.getElementById(id);const items=[];
 const previousLines={{ Illuminate\Support\Js::from(old('description',[])) }},previousData={{ Illuminate\Support\Js::from(session()->getOldInput()) }};
 if(Array.isArray(previousLines))previousLines.slice(0,20).forEach((desc,i)=>items.push({desc:String(desc),qty:Number(previousData.quantity?.[i]||1),price:Number(previousData.unit_price?.[i]||0),serial:previousData.manual_serial?.[i]||previousData.display_serial?.[i]||'',stockPartId:previousData.inventory_item_id?.[i]||null,stockUnitId:previousData.stock_unit_id?.[i]||null,origin:previousData.item_origin?.[i]||'service',requiresSerial:String(previousData.requires_serial?.[i])==='1',isModule:String(previousData.is_battery_module?.[i])==='1',modulePosition:previousData.module_position?.[i]??null,moduleVoltage:previousData.module_voltage?.[i]??null,saleWarrantyRuleId:previousData.expected_warranty_rule_id?.[i]||null,year:previousData.item_year?.[i]||'',condition:previousData.item_condition?.[i]||'',supplier:previousData.item_supplier?.[i]||''}));  
 const money=n=>'Rs. '+Number(n).toLocaleString('en-LK',{minimumFractionDigits:2,maximumFractionDigits:2});  
-const numeric=v=>{const n=Number(v);return Number.isFinite(n)?n:0};  
+const numeric=v=>{const n=Number(v);return Number.isFinite(n)?n:0};
+ const lineCents=it=>Number((BigInt(Math.round(it.qty*100))*BigInt(Math.round(it.price*100))+50n)/100n);  
 const el=(tag,txt)=>{const node=document.createElement(tag);node.textContent=txt;return node};  
 function alertUser(msg){$('posMessage').textContent=window.ccsText?window.ccsText(msg):msg;$('posMessage').classList.add('show');if($('manualEntry').open)$('entryDesc').focus();else if($('stockQuery'))$('stockQuery').focus();}  
 // R49: percentage is the only editable discount field; server still validates money.
@@ -504,9 +509,13 @@ function r49SyncDiscount(sub){
 function r49ResetDiscount(){r49DiscountInitialized=true;r49RecoveredAmount=null;$('discount').value='0';$('r48DiscountPercent').value='0';$('r48DiscountPercent').setCustomValidity('');}
 function totals(){
  const cents=v=>Math.max(0,Math.round(numeric(v)*100));
- const sub=items.reduce((sum,it)=>sum+Math.round(it.qty*it.price*100),0);
+ const sub=items.reduce((sum,it)=>sum+lineCents(it),0);
  r49SyncDiscount(sub);
- const disc=cents($('discount').value),total=Math.max(0,sub-disc),tender=cents($('givenMoney').value),cash=$('initialMethod').value==='cash';
+ const disc=cents($('discount').value),net=Math.max(0,sub-disc);
+  const taxRate=Number($('ccsPosTaxRate').value);
+  const tax=Number((BigInt(net)*BigInt(taxRate)+5000n)/10000n);
+  const total=net+tax,tender=cents($('givenMoney').value),cash=$('initialMethod').value==='cash';
+  if($('ccsPosTaxAmount'))$('ccsPosTaxAmount').textContent=money(tax/100);
  const applied=Math.min(total,tender),due=total-applied,change=cash?Math.max(0,tender-total):0;
  const invalid=(tender>0&&total===0)||(!cash&&tender>total)||!$('givenMoney').validity.valid&&$('givenMoney').validity.customError===false;
  $('subtotalText').textContent=money(sub/100);$('grandText').textContent=money(total/100);
@@ -515,7 +524,7 @@ function totals(){
  $('discount').setCustomValidity(disc>sub?'Discount cannot exceed subtotal':'');
  $('givenMoney').setCustomValidity(tender>0&&total===0?'No payment is needed for a zero-total invoice.':!cash&&tender>total?'Non-cash payment cannot exceed the invoice total.':'');
  $('r22PaymentNote').textContent=invalid?'Check payment amount and method.':due>0?'Unpaid amount will remain outstanding in Credit & Sales after finalization.':'Payment is recorded only after finalizing.';
- return {subtotal:sub/100,discount:disc/100,grand:total/100,given:tender/100,applied:applied/100,due:due/100,change:change/100};
+ return {subtotal:sub/100,discount:disc/100,tax:tax/100,grand:total/100,given:tender/100,applied:applied/100,due:due/100,change:change/100};
 }
 window.ccsPosCheckoutTotals = totals;
 function adjustQuantity(index,delta){
@@ -540,7 +549,7 @@ function render(){
   const remove=el('button','×');remove.type='button';remove.className='pos-remove';remove.setAttribute('aria-label','Remove '+it.desc);remove.onclick=()=>{items.splice(i,1);render();};top.append(description,remove);
   const bottom=el('div','');bottom.className='pos-cart-item-bottom';const stepper=el('div','');stepper.className='qty-stepper';
   const minus=el('button','−'),plus=el('button','+');minus.type=plus.type='button';minus.setAttribute('aria-label','Reduce quantity of '+it.desc);plus.setAttribute('aria-label','Increase quantity of '+it.desc);minus.disabled=Boolean(it.serial||it.saleWarrantyRuleId||it.qty<=1);plus.disabled=Boolean(it.serial||it.saleWarrantyRuleId);minus.onclick=()=>adjustQuantity(i,-1);plus.onclick=()=>adjustQuantity(i,1);stepper.append(minus,el('span',String(it.qty)),plus);
-  const amount=el('strong',money(it.qty*it.price));bottom.append(stepper,amount);row.append(top,el('small',money(it.price)+' × '+it.qty),bottom);area.append(row);
+  const amount=el('strong',money(lineCents(it)/100));bottom.append(stepper,amount);row.append(top,el('small',money(it.price)+' × '+it.qty),bottom);area.append(row);
   [['description[]',it.desc],['quantity[]',it.qty],['unit_price[]',it.price],['item_year[]',it.year||''],['item_condition[]',it.condition||''],['item_supplier[]',it.supplier||''],['expected_warranty_rule_id[]',it.saleWarrantyRuleId||''],['inventory_item_id[]',it.stockPartId||''],['stock_unit_id[]',it.stockUnitId||''],['manual_serial[]',it.stockPartId&&it.stockUnitId?'':(it.serial||'')],['display_serial[]',it.serial||''],['module_voltage[]',it.moduleVoltage??''],['module_position[]',it.modulePosition??''],['requires_serial[]',it.requiresSerial?'1':'0'],['is_battery_module[]',it.isModule?'1':'0'],['item_origin[]',it.stockPartId?'manual_part':(it.origin||'service')]].forEach(([name,value])=>{const input=document.createElement('input');input.type='hidden';input.name=name;input.value=value;hidden.append(input);});
  });totals();window.dispatchEvent(new Event('ccs-cart-changed'));
 }
@@ -551,7 +560,7 @@ window.closeLayer = function(id){$(id).classList.remove('open')}
 function preview(){if(!validate())return;const data=totals(),area=$('previewBody');area.replaceChildren();const heading=el('p','CCS SOLUTIONS · Draft Preview (not saved)');heading.className='pos-subtext';area.append(heading);const choice=$('jobPick');area.append(el('p','Job: '+$('selectedJobText').textContent));
 const warrantyChoice=$('warranty_rule_id');
 if(warrantyChoice && warrantyChoice.value) { area.append(el('p', 'Attached Warranty: ' + warrantyChoice.options[warrantyChoice.selectedIndex].text)); }
-const table=document.createElement('table'),head=document.createElement('thead'),hr=document.createElement('tr');['Service / Part','Qty','Unit','Amount'].forEach(t=>hr.append(el('th',t)));head.append(hr);table.append(head);const tb=document.createElement('tbody');items.forEach(it=>{const tr=document.createElement('tr');[it.desc+(it.serial?' · SN: '+it.serial:''),String(it.qty),money(it.price),money(it.qty*it.price)].forEach(t=>tr.append(el('td',t)));tb.append(tr)});table.append(tb);area.append(table);area.append(el('p','Subtotal: '+money(data.subtotal)));area.append(el('p','Discount: '+money(data.discount)));const total=el('h2','TOTAL: '+money(data.grand));area.append(total);area.append(el('p','Given money: '+money(data.given)+' (review before confirming)'));area.append(el('p','Payment to apply: '+money(data.applied)),el('p','Change to customer: '+money(data.change)),el('p','Outstanding after payment: '+money(data.due)));area.append(el('p','Save the draft, then confirm payment in Payment Finalization before printing.'));openLayer('previewLayer')}  
+const table=document.createElement('table'),head=document.createElement('thead'),hr=document.createElement('tr');['Service / Part','Qty','Unit','Amount'].forEach(t=>hr.append(el('th',t)));head.append(hr);table.append(head);const tb=document.createElement('tbody');items.forEach(it=>{const tr=document.createElement('tr');[it.desc+(it.serial?' · SN: '+it.serial:''),String(it.qty),money(it.price),money(lineCents(it)/100)].forEach(t=>tr.append(el('td',t)));tb.append(tr)});table.append(tb);area.append(table);area.append(el('p','Subtotal: '+money(data.subtotal)));area.append(el('p','Discount: '+money(data.discount)));if(data.tax>0)area.append(el('p','Tax: '+money(data.tax)));const total=el('h2','TOTAL: '+money(data.grand));area.append(total);area.append(el('p','Given money: '+money(data.given)+' (review before confirming)'));area.append(el('p','Payment to apply: '+money(data.applied)),el('p','Change to customer: '+money(data.change)),el('p','Outstanding after payment: '+money(data.due)));area.append(el('p','Save the draft, then confirm payment in Payment Finalization before printing.'));openLayer('previewLayer')}  
 $('openManualEntry').addEventListener('click',()=>{$('manualEntry').open=!$('manualEntry').open;if($('manualEntry').open){$('manualEntry').scrollIntoView({block:'nearest'});$('entryDesc').focus();}});
 $('addItem').addEventListener('click',add);$('entryDesc').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();add()}});$('entryPrice').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();add()}});$('r48DiscountPercent').addEventListener('input',()=>{r49RecoveredAmount=null;totals();});$('givenMoney').addEventListener('input',totals);$('initialMethod').addEventListener('change',totals);$('previewBtn').addEventListener('click',preview);$('clearItems').addEventListener('click',()=>{if(items.length&&!confirm((window.ccsText?.('Clear this sale and the selected customer?') ?? 'Clear this sale and the selected customer?')))return;items.length=0;$('givenMoney').value='0';r49ResetDiscount();form.dispatchEvent(new Event('ccs-reset-job'));form.dispatchEvent(new Event('ccs-sale-cleared'));render()});root.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>closeLayer(b.dataset.close)));root.querySelectorAll('.pos-layer').forEach(layer=>layer.addEventListener('click',e=>{if(e.target===layer)closeLayer(layer.id)}));document.addEventListener('keydown',e=>{if(e.key==='Escape')root.querySelectorAll('.pos-layer.open').forEach(layer=>closeLayer(layer.id))});$('previewSave').addEventListener('click',()=>{
     closeLayer('previewLayer');

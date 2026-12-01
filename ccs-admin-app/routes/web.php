@@ -45,6 +45,10 @@ if(!\Illuminate\Support\Facades\Route::has('ccs.website.public.requests'))requir
 foreach(\Illuminate\Support\Facades\Route::getRoutes() as $route){if(in_array($route->getName(),['ccs.website.public.requests','ccs.website.public.options'],true))$route->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class,\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class]);}
 require __DIR__.'/ccs_human_rules.php';
 require __DIR__.'/ccs_ycloud.php';
+require __DIR__.'/ccs_r64_smart_sync.php';
 \App\Services\CcsUiRoutes::register(app('router'));
 
 require __DIR__.'/ccs_gmail.php';
+
+// R62 dashboard connection status
+require __DIR__.'/ccs_r62_connectivity.php';

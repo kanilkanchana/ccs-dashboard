@@ -359,6 +359,13 @@ window.addEventListener('storage',e=>{if(e.key===key){saved=load();apply(saved);
 }
 </style>
     <link id="ccs-r52-favicon" rel="icon" type="image/png" href="{{ asset('ccs-ui/ccs-logo-premium.png') }}?v=r52">
+    @include('ccs.partials.r56-neutral-grid')
+
+@include('ccs.partials.r62-connectivity')
+
+@include('ccs.partials.r64-smart-sync')
+
+@include('ccs.partials.r65-settings-style')
 </head>
 <body data-ccs-page="{{ request()->route()?->getName() }}" class="ccs-v2-live @yield('body-class') {{ $ccsTouch?'ccs-touch-mode':'' }}">
 <div class="layout">
@@ -373,7 +380,7 @@ window.addEventListener('storage',e=>{if(e.key===key){saved=load();apply(saved);
             {{-- R47: Settings context is explicit in the URL, never stored globally. --}}
 @php
 $r45Route = preg_replace('/^t\./','ccs.',(string) request()->route()?->getName());
-$r47Shared = in_array($r45Route,['ccs.settings.audit','ccs.website.index','ccs.website.show'],true);
+$r47Shared = in_array($r45Route,['ccs.settings.audit'],true);
 $r47FromSettings = request()->query('ccs_settings') === '1';
 $r45Rail = $can('ccs.settings') && ($r47Shared ? $r47FromSettings : in_array($r45Route,['ccs.settings.website.index','ccs.gmail.index','ccs.settings.ycloud.index','ccs.settings.backups'],true));
 @endphp
@@ -403,14 +410,14 @@ $r45Rail = $can('ccs.settings') && ($r47Shared ? $r47FromSettings : in_array($r4
 <a class="settings-brand" href="{{ route('ccs.settings') }}">CCS SOLUTIONS<small>{{ __('System Settings') }}</small></a>
 @if($admin->owner($staff))
 <div class="r19-setting-group"><h2>{{ __('Management') }}</h2>
-@foreach(['ccs.settings.website.index'=>['Website Connection','↗'],'ccs.website.index'=>['Website Requests','☷'],'ccs.settings.ycloud.index'=>['WhatsApp & Email API','◉'],'ccs.gmail.index'=>['Invoice Email Settings','✉'],'ccs.settings.audit'=>['Audit Log','☷'],'ccs.settings.backups'=>['Backup & Restore','▣']] as $r45Name=>$r47Item)
+@foreach(['ccs.settings.website.index'=>['Website Connection','↗'],'ccs.settings.ycloud.index'=>['WhatsApp & Email API','◉'],'ccs.gmail.index'=>['Invoice Email Settings','✉'],'ccs.settings.audit'=>['Audit Log','☷'],'ccs.settings.backups'=>['Backup & Restore','▣']] as $r45Name=>$r47Item)
 @if($can($r45Name))<a href="{{ route($r45Name,in_array($r45Name,['ccs.website.index','ccs.settings.audit'],true)?['ccs_settings'=>'1']:[]) }}" @if($r45Route===$r45Name||($r45Name==='ccs.website.index'&&$r45Route==='ccs.website.show')) class="is-active" aria-current="page" @endif><span class="settings-icon" aria-hidden="true">{{ $r47Item[1] }}</span>{{ __($r47Item[0]) }}</a>@endif
 @endforeach
 </div>
 <details class="r19-setting-group"><summary>{{ __('Security') }}</summary><a href="{{ route('ccs.settings') }}#settings-security">{{ __('Owner Password & Security') }}</a></details>
 @endif
 <details class="r19-setting-group"><summary>{{ __('System') }}</summary>
-@foreach(['settings-devices'=>'Devices & Preferences','settings-theme'=>'Appearance & Themes','settings-notifications'=>'Notifications','settings-language'=>'System Language','settings-keyboard'=>'Keyboard Input Method','settings-scanner'=>'Scanner Input','settings-printing'=>'Printing & Labels'] as $r45Hash=>$r45Label)
+@foreach(['settings-smart-sync'=>'Smart Syncing','settings-devices'=>'Devices & Preferences','settings-theme'=>'Appearance & Themes','settings-notifications'=>'Notifications','settings-language'=>'System Language','settings-keyboard'=>'Keyboard Input Method','settings-scanner'=>'Scanner','settings-printing'=>'Printing'] as $r45Hash=>$r45Label)
 <a href="{{ route('ccs.settings') }}#{{ $r45Hash }}">{{ __($r45Label) }}</a>
 @endforeach
 </details>
@@ -426,5 +433,6 @@ $r45Rail = $can('ccs.settings') && ($r47Shared ? $r47FromSettings : in_array($r4
 </div>
 @include('ccs.partials.input-method-script')
 @include('ccs.partials.phonetic-guide')
+@include('ccs.partials.r81-contact-format')
 </body>
 </html>

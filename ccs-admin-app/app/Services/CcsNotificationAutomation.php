@@ -81,6 +81,34 @@ final class CcsNotificationAutomation
         $this->checkUniquePhone((int)$c->id,$number);
         return $number;
     }
+    // R85: a committed status update must not wait for a provider request.
+    // The audit/payment cursor is the durable queue. Do not consume a too-fresh event.
+    private const R85_DELAYS=['ccs_job_update'=>5,'ccs_invoice'=>10,'ccs_payment_received'=>15,'ccs_warranty_issued'=>20];
+    private static function r85Order(array $kinds): array
+    {
+        return array_values(array_intersect(array_keys(self::R85_DELAYS),$kinds));
+    }
+    private static function r85Due(string $kind,int $created,int $now): bool
+    {
+        return $now >= $created + (self::R85_DELAYS[$kind]??5);
+    }
+    // Do not jump a pending POS completion event if this channel can process it.
+    // A disabled/unavailable job template must not suppress otherwise valid invoices.
+    private function r85CompletionPending(string $kind,object $row,int $jobCursor): bool
+    {
+        if(!in_array($kind,['ccs_invoice','ccs_payment_received'],true))return false;
+        $invoiceId=(int)($kind==='ccs_invoice'?$row->entity_id:$row->invoice_id);
+        $jobId=DB::table('invoices')->where('id',$invoiceId)->value('repair_job_id');
+        if(!$jobId)return false;
+        foreach(DB::table('audit_logs')->where('entity_type','repair_job')->where('entity_id',$jobId)
+            ->where('action','repair_job_status_updated')->where('id','>',$jobCursor)
+            ->where('created_at','>=',now()->subHours(48))->orderBy('id')->cursor() as $audit){
+            $meta=json_decode((string)$audit->metadata,true);
+            if(is_array($meta)&&($meta['source']??null)==='pos_finalized'&&($meta['to']??null)==='completed'
+                &&(int)($meta['invoice_id']??0)===$invoiceId)return true;
+        }
+        return false;
+    }
     private function events(string $kind,int $after)
     {
         if($kind==='ccs_payment_received')return DB::table('payments')->where('id','>',$after)->orderBy('id')->limit(40)->get(['id','invoice_id','created_at']);
@@ -193,14 +221,24 @@ final class CcsNotificationAutomation
                     try{$api=app(CcsYCloud::class);$balance=$api->balance();$templates=$api->templates();if(!is_numeric($balance['amount']??null)||(float)$balance['amount']<=0)throw new RuntimeException('No available wallet funds.');}
                     catch(\Throwable $e){$s['deferred'][]='YCloud or wallet unavailable';unset($s);continue;}
                 }else if(!app(CcsGmailDelivery::class)->ready()){$s['deferred'][]='Gmail configuration missing';unset($s);continue;}
-                foreach($s['kinds'] as $kind){
+                $r85JobReady=false;
+                foreach(self::r85Order($s['kinds']) as $kind){
                     if(!in_array($kind,self::KINDS,true)||$kind==='ccs_warranty_expiry')continue;
                     if($channel==='whatsapp'){
                         try{CcsYCloud::render($templates[$kind]??[],$kind,array_fill(0,CcsYCloud::TEMPLATES[$kind],'Sample'));}
                         catch(RuntimeException $e){$s['deferred'][]=$kind.' unavailable or template mismatch';continue;}
                     }
+                    if($kind==='ccs_job_update')$r85JobReady=true;
                     foreach($this->events($kind,(int)($config['cursor'][$kind]??PHP_INT_MAX)) as $row){
                         if($budget<=0)break;
+                        if($row->created_at&&!self::r85Due($kind,\Illuminate\Support\Carbon::parse($row->created_at)->timestamp,now()->timestamp)){
+                            $s['deferred'][]='R85: '.$kind.' is waiting for its short post-update delay.';
+                            break; // Preserve cursor: never discard a waiting event or leapfrog it.
+                        }
+                        if($r85JobReady&&$this->r85CompletionPending($kind,$row,(int)($config['cursor']['ccs_job_update']??PHP_INT_MAX))){
+                            $s['deferred'][]='R85: '.$kind.' is waiting for the related completed-job event.';
+                            break;
+                        }
                         $d=$this->resolve($kind,$row,$channel);
                         if(!$d||!isset($d['values']))$result='skipped';
                         else {

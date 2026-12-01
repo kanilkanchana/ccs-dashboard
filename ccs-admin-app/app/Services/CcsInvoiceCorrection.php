@@ -75,7 +75,7 @@ final class CcsInvoiceCorrection
                 $price=CcsInvoiceCorrectionMath::cents($newPart->selling_price_lkr);
                 $prepared=app(CcsStockService::class)->prepareLines([['quantity'=>$qty/100,'unit_price_lkr'=>$price/100,'description'=>$newPart->name]],['inventory_item_id'=>[$newPart->id],'stock_unit_id'=>[$newUnit?->id],'expected_warranty_rule_id'=>[$newPart->default_warranty_rule_id??null]])[0];
                 // Only change columns managed by the existing stock service; preserve line identity and quantity.
-                foreach(['inventory_item_id','stock_unit_id','serial_number','stock_managed','item_origin','description','unit_price_lkr','line_total_lkr','item_year','item_condition','item_supplier','requires_serial','is_battery_module','sale_warranty_rule_id','sale_warranty_snapshot'] as $key)$after[$key]=$prepared[$key]??null;
+                foreach(['inventory_item_id','stock_unit_id','serial_number','stock_managed','item_origin','description','unit_price_lkr','line_total_lkr','unit_cost_lkr','item_year','item_condition','item_supplier','requires_serial','is_battery_module','sale_warranty_rule_id','sale_warranty_snapshot'] as $key)$after[$key]=$prepared[$key]??null;
                 $after['unit_price_lkr']=CcsInvoiceCorrectionMath::decimal($price);$after['line_total_lkr']=CcsInvoiceCorrectionMath::decimal(CcsInvoiceCorrectionMath::lineTotal($qty,$price));
                 // Snapshot only warranties on this job; block ambiguous unlinked serial coverage.
                 foreach(DB::table('warranties')->where('repair_job_id',$job->id)->orderBy('id')->lockForUpdate()->get() as $w){
@@ -97,7 +97,7 @@ final class CcsInvoiceCorrection
             $subtotal=CcsInvoiceCorrectionMath::cents($invoice->subtotal_lkr);$sum=0;foreach($lines as $line)$sum+=CcsInvoiceCorrectionMath::cents($line['line_total_lkr']);
             if($sum!==$subtotal)$this->fail('Saved line totals do not match the invoice subtotal.');
             $paid=0;foreach($payments as $payment)$paid+=CcsInvoiceCorrectionMath::cents($payment['amount_lkr']);
-            $math=CcsInvoiceCorrectionMath::totals($subtotal,$oldTotal,CcsInvoiceCorrectionMath::cents($after['line_total_lkr']),CcsInvoiceCorrectionMath::cents($invoice->discount_lkr),CcsInvoiceCorrectionMath::cents($invoice->tax_lkr),CcsInvoiceCorrectionMath::cents($invoice->total_lkr),$paid);
+            $math=CcsInvoiceCorrectionMath::totals($subtotal,$oldTotal,CcsInvoiceCorrectionMath::cents($after['line_total_lkr']),CcsInvoiceCorrectionMath::cents($invoice->discount_lkr),CcsInvoiceCorrectionMath::cents($invoice->tax_lkr),CcsInvoiceCorrectionMath::cents($invoice->total_lkr),$paid,$invoice->tax_rate_bps === null ? null : (int)$invoice->tax_rate_bps);
             if($job->is_system_walkin&&$math['due']>0)$this->fail('Walk-in sales cannot become credit invoices.');
         }catch(InvalidArgumentException $e){$this->fail($e->getMessage());}
         return ['invoice_id'=>$invoiceId,'intent'=>$intent,'before'=>['invoice'=>(array)$invoice,'items'=>$lines,'payments'=>$payments,'selected_line'=>$old],'job'=>(array)$job,'changes'=>$after,'stock'=>$stock,'warranties'=>$warranties,'amounts'=>$math,'state_hash'=>self::stateHash($invoice,$lines,$payments)];
@@ -123,7 +123,7 @@ final class CcsInvoiceCorrection
         if($money['refund']>0){
             DB::table('payments')->insert(['invoice_id'=>$id,'amount_lkr'=>CcsInvoiceCorrectionMath::decimal(-$money['refund']),'method'=>$settlement['method'],'reference'=>'Correction #'.$correctionId.($settlement['reference']?' / '.$settlement['reference']:''),'request_token'=>(string)\Illuminate\Support\Str::uuid(),'received_by_user_id'=>$ownerId,'paid_at'=>$at,'created_at'=>$at,'updated_at'=>$at]);
         }
-        DB::table('invoices')->where('id',$id)->update(['subtotal_lkr'=>CcsInvoiceCorrectionMath::decimal($money['subtotal']),'total_lkr'=>CcsInvoiceCorrectionMath::decimal($money['total']),'status'=>$money['status'],'is_credit_sale'=>(bool)$invoice->is_credit_sale||$money['due']>0,'updated_at'=>$at]);
+        DB::table('invoices')->where('id',$id)->update(['subtotal_lkr'=>CcsInvoiceCorrectionMath::decimal($money['subtotal']),'tax_lkr'=>CcsInvoiceCorrectionMath::decimal($money['tax']),'total_lkr'=>CcsInvoiceCorrectionMath::decimal($money['total']),'status'=>$money['status'],'is_credit_sale'=>(bool)$invoice->is_credit_sale||$money['due']>0,'updated_at'=>$at]);
         if($plan['intent']['type']==='replace'&&!empty($changes['sale_warranty_snapshot']))app(CcsStockWarrantyService::class)->issueInvoice($id,$ownerId,(int)$old['id']);
         [$current,$items,$payments]=$this->currentState($id);
         return ['invoice'=>(array)$current,'items'=>$items,'payments'=>$payments,'affected_warranties'=>DB::table('warranties')->where('repair_job_id',$invoice->repair_job_id)->where(function($q)use($old,$plan){$q->where('invoice_item_id',$old['id'])->orWhere('stock_sale_item_id',$old['id'])->orWhereIn('id',array_column($plan['warranties'],'id'));})->orderBy('id')->get()->map(fn($x)=>(array)$x)->all()];

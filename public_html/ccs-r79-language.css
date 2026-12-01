@@ -1,0 +1,9 @@
+/* R79: Sinhala contact / inspection uses the existing site, with the same request API. */
+html[lang=si] body.internal-page{font-family:Manrope,'Noto Sans Sinhala','Nirmala UI','Iskoola Pota',sans-serif}
+html[lang=si] body.internal-page :is(.page-hero h1,.inspection-intro h2,.inspection-form-panel h3,.contact-info-card h2){font-family:'Noto Sans Sinhala',Manrope,'Nirmala UI',sans-serif;letter-spacing:0;line-height:1.35;font-size:clamp(24px,3.7vw,48px);overflow-wrap:anywhere}
+html[lang=si] body.internal-page :is(.eyebrow,.inspection-steps,.form-panel-top,.inspection-form-panel label,.inspection-form-panel button,.inspection-form-panel select,.site-header .header-login,.site-header .header-cta,.desktop-nav a,.mobile-nav a){font-family:Manrope,'Noto Sans Sinhala','Nirmala UI',sans-serif;letter-spacing:0;line-height:1.55}
+html[lang=si] body.internal-page :is(.inspection-form-panel input,.inspection-form-panel select,.inspection-form-panel textarea){font-family:Manrope,'Noto Sans Sinhala','Nirmala UI',sans-serif;min-width:0}
+html[lang=si] body.internal-page .inspection-submit{white-space:normal;min-height:48px}
+
+.r79-si-book{white-space:nowrap;font-family:'Noto Sans Sinhala',Manrope,sans-serif;font-size:11px;line-height:1.55}
+@media(max-width:1100px){.site-header .r79-si-book{display:none}}

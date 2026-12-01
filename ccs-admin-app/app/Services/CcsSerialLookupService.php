@@ -1,17 +1,20 @@
 <?php
+// CCS_R77_SCOPED_PORTAL
+// CCS_R82_BATCH_LOOKUP: preserve trusted vehicle scope and warranty approval rules.
 namespace App\Services;
 use Illuminate\Support\Facades\DB;
 
 /** Scope is supplied by trusted server identity, never by public search input. */
 class CcsSerialLookupService
 {
-    public function lookup(int $customerId,string $serial,int $page=1): array
+    public function lookup(int $customerId,string $serial,int $page=1,?int $loginVehicleId=null): array
     {
         $serial=trim($serial);
         $key=mb_strtolower($serial);
-        $owned=function($query)use($customerId){
+        $owned=function($query)use($customerId,$loginVehicleId){
             return $query->join('vehicles as v','v.id','=','j.vehicle_id')->join('customers as c','c.id','=','v.customer_id')
-                ->where('v.customer_id',$customerId)->whereNull('v.deleted_at')->whereNull('c.deleted_at')->whereNull('j.deleted_at');
+                ->where('v.customer_id',$customerId)->whereNull('v.deleted_at')->whereNull('c.deleted_at')->whereNull('j.deleted_at')
+                ->when($loginVehicleId,fn($q,$id)=>$q->where('v.id',$id));
         };
         $battery=$owned(DB::table('battery_module_readings as m')->join('battery_service_records as s','s.id','=','m.battery_service_record_id')->join('repair_jobs as j','j.id','=','s.repair_job_id'))
             ->whereColumn('s.vehicle_id','v.id')->whereRaw('LOWER(m.serial_number) = ?',[$key])
@@ -25,19 +28,32 @@ class CcsSerialLookupService
         $query=DB::query()->fromSub($union,'matches');
         $total=(clone $query)->count();
         $rows=$query->orderByDesc('recorded_at')->orderBy('source')->orderByDesc('record_id')->forPage($page,20)->get();
+        $vehicles = DB::table('vehicles')->whereIn('id', $rows->pluck('vehicle_id')->unique())
+            ->where('customer_id', $customerId)->whereNull('deleted_at')
+            ->when($loginVehicleId,fn($q,$id)=>$q->where('id',$id))
+            ->get(['id', 'registration_number', 'make', 'model', 'manufacture_year'])->keyBy('id');
+        $jobs = DB::table('repair_jobs')->whereIn('id', $rows->pluck('job_id')->unique())
+            ->whereNull('deleted_at')->get(['id','vehicle_id','job_number'])->keyBy('id');
+        $modules = DB::table('battery_module_readings')->whereIn('id', $rows->where('source', 'battery_module')->pluck('record_id'))
+            ->get(['id', 'serial_number', 'position', 'voltage'])->keyBy('id');
+        $parts = DB::table('invoice_items')->whereIn('id', $rows->where('source', '!=', 'battery_module')->pluck('record_id'))
+            ->get(['id', 'description', 'serial_number', 'item_origin'])->keyBy('id');
+
         $data=[];
         foreach($rows as $row){
-            $vehicle=DB::table('vehicles')->where('id',$row->vehicle_id)->where('customer_id',$customerId)->whereNull('deleted_at')->first(['id','registration_number','make','model','manufacture_year']);
-            if(!$vehicle)continue;
-            $job=DB::table('repair_jobs')->where('id',$row->job_id)->whereNull('deleted_at')->first(['job_number']);
-            if(!$job)continue;
+            $vehicle = $vehicles->get($row->vehicle_id);
+            $job = $jobs->get($row->job_id);
+            if (!$vehicle || !$job || (int)$job->vehicle_id !== (int)$vehicle->id) continue;
+            $jobNumber = $job->job_number;
             $entry=['source'=>$row->source,'record_id'=>(int)$row->record_id,'service_id'=>$row->service_id===null?null:(int)$row->service_id,
-                'recorded_at'=>$row->recorded_at,'job_number'=>$job->job_number,'vehicle'=>$vehicle];
+                'recorded_at'=>$row->recorded_at,'job_number'=>$jobNumber,'vehicle'=>$vehicle];
             if($row->source==='battery_module'){
-                $module=DB::table('battery_module_readings')->where('id',$row->record_id)->first(['serial_number','position','voltage']);
+                $module = $modules->get($row->record_id);
+                 if (!$module) continue;
                 $entry['part']=['description'=>'Battery module','serial_number'=>$module->serial_number,'position'=>$module->position,'voltage'=>$module->voltage,'origin'=>'battery_module'];
             }else{
-                $part=DB::table('invoice_items')->where('id',$row->record_id)->first(['description','serial_number','item_origin']);
+                $part = $parts->get($row->record_id);
+                 if (!$part) continue;
                 $entry['part']=['description'=>$part->description,'serial_number'=>$part->serial_number,'origin'=>$part->item_origin];
             }
             $data[]=$entry;
@@ -59,7 +75,7 @@ class CcsSerialLookupService
         $data=[];
         foreach($rows as $row){
             $terms=json_decode($row->terms_snapshot,true);
-            if(!is_array($terms)||($terms['provisional']??true)!==false)continue;
+            if(!is_array($terms)||($terms['provisional']??true)!==false||($terms['revoked']??false))continue;
             $data[]=['card_status'=>app(CcsWarrantyCardStatus::class)->summary($row,$terms,$row->current_mileage_km===null?null:(int)$row->current_mileage_km),
                 'duration_months'=>$terms['duration_months']??null,'distance_km'=>$terms['distance_km']??null,'quantity'=>$terms['quantity']??1,
                 'invoice_item_id'=>$row->invoice_item_id,'warranty_type'=>CcsWarrantyType::of($terms,$row->invoice_item_id),'coverage_kind'=>$terms['coverage_kind']??'standard','covered_serial'=>$terms['covered_serial']??null,'covered_description'=>$terms['covered_description']??null,'free_services'=>app(CcsWarrantyBenefits::class)->summary($row->id,$terms),

@@ -11,29 +11,30 @@
 body:has(.credit-report){overflow-y:auto}main:has(.credit-report){min-width:0;width:100%;max-width:100%;align-self:flex-start}.credit-report{width:100%;min-width:0}.credit-card,#sales-payments-live{min-width:0}#sales-payments-live{display:grid;gap:22px}.credit-table-wrap{width:100%;max-width:100%;max-height:clamp(230px,42vh,440px);overflow:auto;scrollbar-gutter:stable;border:1px solid #234c70;border-radius:7px}.credit-table{min-width:1000px}.credit-table thead th{position:sticky;top:0;z-index:1;background:#1a3c5c}.payment-status{display:inline-block;padding:5px 9px;border-radius:5px;white-space:nowrap;font-size:12px;font-weight:bold}.payment-status-paid{background:#184636;color:#b5f5c9}.payment-status-partial{background:#4b3d16;color:#ffe4a0}.payment-status-due{background:#62262b;color:#ffaaaa}.credit-summary{min-width:0}.credit-toolbar h1{overflow-wrap:anywhere}@media(max-width:600px){.credit-card{padding:12px}.credit-summary{grid-template-columns:1fr}.credit-actions{width:100%}.credit-toolbar h1{font-size:21px}}
 @media print{.credit-table-wrap{max-height:none!important;overflow:visible!important;border:0}.credit-table{min-width:0;font-size:9px}.credit-table th,.credit-table td{white-space:normal;padding:5px}.credit-table thead th{position:static}.payment-status{background:transparent;color:black;padding:0}.credit-report,#sales-payments-live{display:block}.credit-card{margin-bottom:14px}}
 </style>
+{{-- CCS_R69_PURCHASES --}}
+@include('ccs.partials.r69-report-ui')
 <div class="credit-report">
-    <div class="credit-card credit-toolbar">
+    <div class="credit-card credit-toolbar r69-credit-toolbar">
         <h1>{{ __('Customer Sales & Payments') }}</h1>
-        <div class="credit-actions no-print">
+        <div class="credit-actions r69-credit-actions no-print">
             <a class="credit-button" href="{{ route('ccs.pos') }}">{{ __('← POS') }}</a>
-            <a class="credit-button" href="{{ route('ccs.purchases') }}">{{ __('All Records') }}</a>
-            <form method="GET" action="{{ route('ccs.purchases') }}">
-                <label for="credit-date">{{ __('Date') }}</label>
-                <input id="credit-date" type="date" name="date" value="{{ $selectedDateStr }}" onchange="this.form.submit()">
-                <button class="credit-button" type="submit">{{ __('Filter') }}</button>
+            <a class="credit-button" href="{{ route('ccs.purchases') }}" @if(!$selectedDateStr) aria-current="page" @endif>{{ __('All Records') }}</a>
+            <form method="GET" action="{{ route('ccs.purchases') }}" class="r69-credit-filter">
+                <label for="credit-date">{{ __('Date') }}<input id="credit-date" type="date" name="date" value="{{ $selectedDateStr }}"></label>
+                <button class="credit-button r69-apply" type="submit">{{ __('Filter') }}</button>
             </form>
             <button class="credit-button" type="button" id="refreshReport">{{ __('Refresh') }}</button><span id="reportRefreshStatus" role="status" style="font-size:12px"></span>
             <button class="credit-button" type="button" onclick="window.print()">{{ __('Print / PDF') }}</button>
         </div>
     </div>
     <p>Use Edit Details on a saved item to fill missing Year, Condition and Supplier. New item details come from POS.</p>
-    <p>{{ __('All finalized sales and payments are shown, including fully paid cash bills. Draft and void bills are excluded.') }}</p>
+    <p>{{ __('Sales exclude draft and void bills. Payment history includes receipts, refunds and reversals on their recorded dates. Dates use Sri Lanka time.') }}</p>
     @if(session('success'))<div class="credit-card credit-paid">{{ session('success') }}</div>@endif
     @if($errors->any())<div class="credit-card credit-due">{{ $errors->first() }}</div>@endif
     <div id="sales-payments-live"><div class="credit-summary">
         <div class="credit-card">{{ __($selectedDateStr ? 'Daily Sales' : 'Total Sales') }}<strong>Rs. {{ number_format($salesTotal, 2) }}</strong><small>{{ count($dailySales) }} invoices · {{ $dateLabel }}</small></div>
         <div class="credit-card">{{ __('Total Outstanding Dues') }}<strong style="color:#ffaaaa">Rs. {{ number_format($totalOutstandingDue, 2) }}</strong><small>{{ __('Customers owe this amount · all dates') }}</small></div>
-        <div class="credit-card">{{ __($selectedDateStr ? 'Daily Payments Received' : 'Total Payments Received') }}<strong>Rs. {{ number_format($paymentsTotal, 2) }}</strong><small>{{ count($paymentHistory) }} receipts · {{ $dateLabel }}</small></div>
+        <div class="credit-card">{{ __($selectedDateStr ? 'Daily Net Collections' : 'Total Net Collections') }}<strong>Rs. {{ number_format($paymentsTotal, 2) }}</strong><small>{{ count($paymentHistory) }} ledger entries · {{ $dateLabel }}</small></div>
     </div>
     <section class="credit-card">
         <h2>{{ __('Daily Sale Records') }} ({{ $dateLabel }})</h2>
@@ -84,7 +85,7 @@ body:has(.credit-report){overflow-y:auto}main:has(.credit-report){min-width:0;wi
             <thead><tr><th>{{ __('Invoice / Date') }}</th><th>{{ __('Customer / NIC') }}</th><th>{{ __('Phone / Address') }}</th><th>{{ __('Original Credit') }}</th><th>{{ __('Paid Amount') }}</th><th>{{ __('Outstanding Balance') }}</th><th class="no-print">{{ __('Action') }}</th></tr></thead>
             <tbody>
             @forelse($outstandingDues as $due)
-                <tr><td>{{ $due->invoice_number }}<br><small>{{ $due->sale_date }}</small></td><td>{{ $due->customer_name }}<br><small>{{ $due->nic ?? '—' }}</small></td><td>{{ $due->phone }}<br><small>{{ $due->address ?? '—' }}</small></td><td class="credit-money">{{ number_format($due->total_lkr, 2) }}</td><td class="credit-money credit-paid">{{ number_format($due->paid_amount, 2) }}</td><td class="credit-money credit-due">{{ number_format($due->balance, 2) }}</td><td class="no-print"><a href="{{ route('ccs.invoices.show', $due->id) }}">{{ __('View / Receive Payment →') }}</a></td></tr>
+                <tr><td>{{ $due->invoice_number }}<br><small>{{ $due->sale_date }}</small></td><td>{{ $due->customer_name }}<br><small>{{ $due->nic ?? '—' }}</small></td><td class="r69-address-cell"><span>{{ $due->phone ?: '—' }}</span>@if(trim((string)($due->address ?? ''))!=='')<br><button type="button" class="r69-address-trigger" data-r69-address="{{ $due->address }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>{{ __('View address') }}</button><small class="r69-address-print">{{ $due->address }}</small>@else<br><small>{{ __('No address') }}</small>@endif</td><td class="credit-money">{{ number_format($due->total_lkr, 2) }}</td><td class="credit-money credit-paid">{{ number_format($due->paid_amount, 2) }}</td><td class="credit-money credit-due">{{ number_format($due->balance, 2) }}</td><td class="no-print"><a href="{{ route('ccs.invoices.show', $due->id) }}">{{ __('View / Receive Payment →') }}</a></td></tr>
             @empty
                 <tr><td class="credit-empty" colspan="7">{{ __('No outstanding customer credit balances.') }}</td></tr>
             @endforelse
@@ -93,6 +94,7 @@ body:has(.credit-report){overflow-y:auto}main:has(.credit-report){min-width:0;wi
     </section>
     <section class="credit-card">
         <h2>{{ __('Daily Payment History') }} ({{ $dateLabel }})</h2>
+        <p>{{ __('Historical balances are reconstructed using the current invoice total. Corrections may change these balances; consult the original receipt and correction history for the amount at the time of payment.') }}</p>
         <div class="credit-table-wrap" tabindex="0" role="region" aria-label="{{ __('Scrollable records') }}"><table class="credit-table">
             <thead><tr><th>{{ __('Payment Date') }}</th><th>{{ __('Customer') }}</th><th>{{ __('Invoice') }}</th><th>{{ __('Payment Amount') }}</th><th>{{ __('Method / Reference') }}</th><th>{{ __('Previous Balance') }}</th><th>{{ __('Balance After Payment') }}</th><th>{{ __('Payment Status') }}</th></tr></thead>
             <tbody>
@@ -112,7 +114,7 @@ body:has(.credit-report){overflow-y:auto}main:has(.credit-report){min-width:0;wi
  let busy=false;
  const text=value=>window.ccsText?window.ccsText(value):value;
  async function refresh(){
-  if(busy||document.hidden||document.querySelector('.book-editor[open]')||document.activeElement?.matches('input,textarea,select'))return;
+  if(busy||document.hidden||document.querySelector('.book-editor[open], [data-r69-address][aria-describedby=ccs-r69-address-tooltip]')||document.activeElement?.matches('input,textarea,select'))return;
   busy=true;button.disabled=true;
   const current=document.getElementById('sales-payments-live');
   const positions=[...current.querySelectorAll('.credit-table-wrap')].map(el=>({top:el.scrollTop,left:el.scrollLeft}));
@@ -122,7 +124,7 @@ body:has(.credit-report){overflow-y:auto}main:has(.credit-report){min-width:0;wi
    const next=new DOMParser().parseFromString(await response.text(),'text/html').getElementById('sales-payments-live');
    if(!next)throw Error('No report');
    // Do not replace a form opened while the request was in flight.
-   if(document.querySelector('.book-editor[open]')||document.activeElement?.matches('input,textarea,select'))return;
+   if(document.querySelector('.book-editor[open], [data-r69-address][aria-describedby=ccs-r69-address-tooltip]')||document.activeElement?.matches('input,textarea,select'))return;
    current.replaceWith(next);
    next.querySelectorAll('.credit-table-wrap').forEach((el,i)=>{el.scrollTop=positions[i]?.top||0;el.scrollLeft=positions[i]?.left||0;});
    indicator.textContent=text('Updated')+' '+new Date().toLocaleTimeString(document.documentElement.lang==='si'?'si-LK':'en-LK');

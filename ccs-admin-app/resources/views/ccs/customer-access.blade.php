@@ -1,6 +1,10 @@
 @extends('ccs.layout')
 @section('title',__('Customer Portal Access'))
 @section('content')
+<!-- CCS_R58_EMAIL_REVIEW -->
+@if(app(\App\Services\CcsAdministration::class)->owner(auth('web')->user()))
+<p><a class="btn secondary" href="{{ route('ccs.r58-email-review.index') }}">Customer Email Review</a></p>
+@endif
 <div class="page-head"><h1>{{ __('Customer Portal Access') }}</h1><a class="btn secondary" href="{{ route('ccs.settings') }}">{{ __('System Settings') }}</a></div>
 <p><a class="btn secondary" href="{{ route('ccs.customer-access.serial-preview') }}">Test Serial Lookup / Serial records පරීක්ෂා කරන්න →</a></p>
 <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));align-items:start">

@@ -1,22 +1,26 @@
 <?php
+// CCS_R78_LOGIN_SHARE
+// CCS_R77_SCOPED_PORTAL
 namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 class CustomerPortalController extends Controller
 {
     private function vehiclesQuery(Request $request){
-        return DB::table('vehicles')->where('customer_id',$request->attributes->get('portal_account')->customer_id)->whereNull('deleted_at');
+        return DB::table('vehicles')->where('customer_id',$request->attributes->get('portal_account')->customer_id)->whereNull('deleted_at')->when(\App\Services\CcsCustomerLoginScopeR77::vehicle($request),fn($q,$id)=>$q->where('id',$id));
     }
     private function recordsQuery(Request $request){
         return DB::table('battery_service_records as s')->join('vehicles as v','v.id','=','s.vehicle_id')
             ->join('repair_jobs as j','j.id','=','s.repair_job_id')
             ->where('v.customer_id',$request->attributes->get('portal_account')->customer_id)
-            ->whereNull('v.deleted_at')->whereNull('j.deleted_at')
+            ->whereNull('v.deleted_at')->whereNull('j.deleted_at')->whereColumn('j.vehicle_id','v.id')
+            ->when(\App\Services\CcsCustomerLoginScopeR77::vehicle($request),fn($q,$id)=>$q->where('v.id',$id))
             ->select('s.id','s.vehicle_id','s.service_date','s.mileage_km','s.module_count','v.registration_number','v.make','v.model','j.job_number');
     }
     private function linkedParts(Request $request,?string $serial=null,?string $plate=null,?int $vehicleId=null){
         $query=DB::table('invoice_items as item')->join('invoices as inv','inv.id','=','item.invoice_id')->join('repair_jobs as j','j.id','=','inv.repair_job_id')->join('vehicles as v','v.id','=','j.vehicle_id')
             ->where('v.customer_id',$request->attributes->get('portal_account')->customer_id)->whereNull('v.deleted_at')->whereNull('j.deleted_at')
+            ->when(\App\Services\CcsCustomerLoginScopeR77::vehicle($request),fn($q,$id)=>$q->where('v.id',$id))
             ->whereIn('inv.status',['issued','partially_paid','paid'])->where(function($p){$p->where('item.stock_managed',true)->orWhereIn('item.item_origin',['manual_part','customer_supplied']);})->whereNotNull('item.serial_number');
         if($serial!==null&&trim($serial)!=='')$query->whereRaw('LOWER(item.serial_number) = ?',[mb_strtolower(trim($serial))]);
         if($plate!==null&&trim($plate)!=='')$query->whereRaw("UPPER(REPLACE(REPLACE(v.registration_number, ' ', ''), '-', '')) = ?",[mb_strtoupper(str_replace([' ','-'],'',trim($plate)))]);
@@ -31,6 +35,7 @@ class CustomerPortalController extends Controller
     public function home(){return view('customer.home');}
     public function me(Request $request){
         $customer=DB::table('customers')->where('id',$request->attributes->get('portal_account')->customer_id)->first(['name','customer_code']);
+        if(\App\Services\CcsCustomerLoginScopeR77::guest($request))$customer=(object)['name'=>'Shared vehicle access','customer_code'=>''];
         return response()->json(['data'=>['name'=>$customer->name,'customer_code'=>$customer->customer_code],'csrf_token'=>csrf_token()]);
     }
     public function vehicles(Request $request){

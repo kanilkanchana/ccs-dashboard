@@ -53,90 +53,11 @@
       @media(prefers-reduced-motion:reduce){.ccs-r42-refresh-button[data-busy="1"] svg{animation:none}.ccs-v2-live .top .ccs-r42-refresh-button{transition:none}}
       @media(max-width:760px){.ccs-v2-live .top .ccs-r42-refresh-button{width:30px;height:30px;min-width:30px;min-height:30px}.ccs-r42-refresh-button svg{width:16px;height:16px}}
     </style>
-    <script id="ccs-r42-refresh-script">
-    (()=>{'use strict';
-      const start=()=>{
-        const host=document.getElementById('ccsR42Refresh'),button=document.getElementById('ccsR42RefreshButton'),label=document.getElementById('ccsR42RefreshStatus');
-        if(!host||!button||!label||host.dataset.ready)return;host.dataset.ready='1';
-        const page=String(document.body.dataset.ccsPage||'').replace(/^t\./,'ccs.');
-        const pos=page==='ccs.pos';
-        const lists=new Set(['ccs.dashboard','ccs.customers','ccs.vehicles.index','ccs.stock','ccs.payments.index','ccs.purchases','ccs.notifications.index','ccs.serial-records.index','ccs.serial-records.all','ccs.customers.serial-records','ccs.website.index']);
-        const marker='__ccs_r42_refresh';const refreshInterval=()=>Math.max(1,Math.min(60,Number(window.ccsR45?.read().minutes)||2))*60000;
-        let activity=Date.now(),lastRun=activity,dirty=host.dataset.recovered==='1',submitting=false,busy=false,composing=false,messageTimer,epoch=0;
-        const text=s=>typeof window.ccsText==='function'?window.ccsText(s):s;
-        const visible=e=>!!(e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none');
-        const editable=e=>!!e?.closest?.('input:not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]),textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]');
-        const dialogOpen=()=>Array.from(document.querySelectorAll('dialog[open],.pos-layer.open,.modal.show,.modal.open,.dialog.open,.ccs-modal.open,[role="dialog"][aria-modal="true"],[data-state="open"][role="dialog"]')).some(visible);
-        const savedErrors=()=>Array.from(document.querySelectorAll('#ccsPageContent .invalid-feedback,#ccsPageContent .validation-errors,#ccsPageContent [aria-invalid="true"]')).some(visible);
-        const cartHasItems=()=>!!document.querySelector('#postLines input[name="description[]"],#itemRows .pos-cart-item');
-        const baseBlocked=()=>composing||submitting||dialogOpen()||savedErrors()||host.dataset.get!=='1';
-        const inEdit=()=>dirty||baseBlocked()||editable(document.activeElement);
-        const posBlocked=()=>baseBlocked()||Boolean(document.getElementById('manualEntry')?.open)||(editable(document.activeElement)&&document.activeElement.id!=='stockQuery');
-        const offline=()=>document.hidden||navigator.onLine===false||window.ccsR48NetworkUnavailable===true;
-        const activityEvent=()=>{activity=Date.now();epoch++;};
-        ['pointerdown','pointermove','keydown','wheel','touchstart'].forEach(type=>document.addEventListener(type,activityEvent,{capture:true,passive:true}));
-        document.addEventListener('input',e=>{if(e.isTrusted&&editable(e.target)){dirty=true;activityEvent();}},{capture:true});
-        document.addEventListener('change',e=>{if(e.isTrusted&&editable(e.target)){dirty=true;activityEvent();}},{capture:true});
-        document.addEventListener('compositionstart',()=>{composing=true;dirty=true;activityEvent();},true);
-        document.addEventListener('compositionend',()=>{composing=false;activityEvent();},true);
-        document.addEventListener('click',e=>{if(!e.isTrusted)return;const action=e.target.closest?.('button,input[type="submit"],a');if(!action||host.contains(action))return;const f=action.form||action.closest('form');if((f&&(f.method||'get').toLowerCase()!=='get')||action.closest('dialog[open],[role="dialog"][aria-modal="true"],.pos-layer.open'))dirty=true;},true);
-        document.addEventListener('submit',e=>{submitting=true;dirty=true;activityEvent();},true);
-        window.addEventListener('ccs-cart-changed',()=>{if(cartHasItems())dirty=true;});
-        document.addEventListener('visibilitychange',()=>{if(!document.hidden)activityEvent();});
-        window.addEventListener('pageshow',e=>{if(e.persisted){busy=false;submitting=false;activityEvent();hide();}});
-        const refreshTitle=button.title;
-        function hide(){clearTimeout(messageTimer);label.hidden=true;label.textContent='';label.setAttribute('aria-live','off');button.removeAttribute('data-busy');button.removeAttribute('aria-busy');button.removeAttribute('data-refresh-state');button.title=refreshTitle;}
-        function show(message,spinning=false,ms=2200){
-          clearTimeout(messageTimer);
-          const done=message==='Refreshed',routine=spinning||done;
-          // Routine automatic refreshes are icon-only, including for screen readers.
-          // A blocked manual action or failed request remains discoverable via the button tooltip.
-          label.setAttribute('aria-live','off');label.hidden=true;label.textContent='';
-          button.title=routine?refreshTitle:text(message);
-          if(routine)button.dataset.refreshState=spinning?'running':'done';else button.removeAttribute('data-refresh-state');
-          button.dataset.busy=spinning?'1':'0';button.setAttribute('aria-busy',String(spinning));
-          if(ms)messageTimer=setTimeout(hide,done?800:ms);
-        }
-        const u=new URL(location.href);if(['idle','manual'].includes(u.searchParams.get(marker))){u.searchParams.delete(marker);history.replaceState(history.state,'',u.href);show('Refreshed');}
-        async function refresh(manual){
-          if(busy)return;
-          if(offline()){if(manual)show('Refresh unavailable offline');return;}
-          if(pos?posBlocked():inEdit()){if(manual)show('Refresh paused - finish or save your changes');return;}
-          if(!manual&&!pos&&!lists.has(page))return;
-          if(!manual&&(!window.ccsR45?.read().auto||Date.now()-activity<refreshInterval()))return;
-          busy=true;lastRun=Date.now();const started=epoch;show('Refreshing...',true,0);
-          if(pos){try{const ok=await window.ccsR42RefreshCatalog?.();if(ok)show('Refreshed');else hide();}catch(err){show('Refresh failed - try again');}finally{busy=false;}return;}
-          // Never perform a background POST, re-submit a form or reload an editing page.
-          setTimeout(()=>{
-            if(offline()||inEdit()||epoch!==started||(!manual&&!window.ccsR45?.read().auto)){busy=false;hide();return;}
-            const next=new URL(location.href);next.searchParams.set(marker,manual?'manual':'idle');
-            location.replace(next.href);
-            // If navigation was blocked by the browser, restore the usable button.
-            setTimeout(()=>{busy=false;hide();},10000);
-          },250);
-        }
-                const sites=(Array.isArray(window.ccsR45Sites)?window.ccsR45Sites:[]).filter(s=>s&&typeof s.origin==='string'&&Number(s.scan)>0&&Number(s.refresh)>0&&Array.isArray(s.state)).map(s=>({...s,scan:Math.min(60,Math.max(1,Number(s.scan)))*60000,refresh:Math.min(60,Math.max(1,Number(s.refresh)))*60000,lastScan:Date.now(),shownAt:Date.now(),pending:false}));
-        let scanning=false;
-        async function scanWebsites(){
-          if(scanning||busy||offline()||inEdit()||!window.ccsR45?.read().auto)return;
-          const now=Date.now(),gap=refreshInterval();if(now-activity<gap)return;
-          if(sites.some(s=>s.pending&&now-s.shownAt>=s.refresh)){refresh(false);return;}
-          const due=sites.filter(s=>now-s.lastScan>=s.scan).slice(0,8);if(!due.length)return;
-          scanning=true;due.forEach(s=>s.lastScan=now);
-          try{const url=new URL(location.href);url.search='';url.hash='';url.searchParams.set('__ccs_r45_scan','1');url.searchParams.set('__ccs_r42_refresh','idle');due.forEach(s=>url.searchParams.append('origins[]',s.origin));
-            const response=await fetch(url.href,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});if(!response.ok||response.redirected)return;
-            const json=await response.json();if(!json.states||typeof json.states!=='object')return;
-            for(const site of due){const value=json.states[site.origin];if(Array.isArray(value)&&JSON.stringify(value)!==JSON.stringify(site.state))site.pending=true;}
-          }catch{/* A failed background check does not interrupt work. */}finally{scanning=false;}
-        }
-        button.addEventListener('click',()=>refresh(true));
-        setInterval(()=>{if(!window.ccsR45?.read().auto)return;if(page==='ccs.website.index'){scanWebsites();return;}const interval=refreshInterval();if(Date.now()-activity>=interval&&Date.now()-lastRun>=interval&&!busy&&!offline())refresh(false);},1000);
-      };
-      if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
-    })();
-    </script>
+    
+<!-- R64: navigation-based refresh retired; Smart Sync owns this button. -->
+
     @endverbatim
-  <span id="ccsR48NetworkDot" role="img" hidden aria-label="Dashboard connection status"></span>
+  
   </div>
   <div class="topright">
     <details class="v2-icon-drop" id="ccsInputDrop">
@@ -156,7 +77,9 @@
         </form>
       </div>
     </details>
-    @if($can('ccs.notifications.index'))<a class="iconbtn" href="{{ route('ccs.notifications.index') }}" title="{{ __('Notifications') }}" aria-label="{{ __('Notifications') }}"><svg class="ico ccs-nav-icon" aria-hidden="true"><use href="#v2-ico-bell"/></svg></a>@endif
+    @if($can('ccs.notifications.index'))<a class="iconbtn" data-r66-bell-link href="{{ route('ccs.notifications.index') }}" title="{{ __('Notifications') }}" aria-label="{{ __('Notifications') }}"><svg class="ico ccs-nav-icon" aria-hidden="true"><use href="#v2-ico-bell"/></svg>
+@include('ccs.partials.r66-bell-count')
+</a>@endif
     <style id="ccs-r25-theme-style">
       .ccs-v2-live .topright #ccsV2ThemeButton.ccs-r25-theme{--track:#e5e7eb;--thumb:#fff;--mark:#536171;--label:#465364;position:relative;display:inline-flex!important;align-items:center;justify-content:space-between;gap:5px;box-sizing:border-box;width:105px;min-width:105px;height:34px;min-height:34px;border:1px solid #cbd0d8!important;border-radius:30px!important;padding:4px 8px!important;background:var(--track)!important;color:var(--label)!important;box-shadow:inset 0 1px 4px #0002;overflow:hidden}
       .ccs-v2-live .topright #ccsV2ThemeButton.ccs-r25-theme[data-dark=true]{--track:#343b48;--label:#e5e7eb;--mark:#46566c;border-color:#252a32!important}
@@ -174,79 +97,7 @@
     <a class="user" href="{{ route('ccs.settings') }}"><span class="avatar">{{ mb_strtoupper(mb_substr($staff->name,0,2)) }}</span><div><b>{{ $staff->name }}</b><small>{{ __(ucfirst($admin->role($staff))) }} · CCS Solutions</small></div></a>
     <form method="POST" action="{{ route('ccs.logout') }}">@csrf<button type="submit" class="btn small logout-btn" aria-label="{{ __('Logout') }}"><svg class="ico ccs-nav-icon" aria-hidden="true"><use href="#v2-ico-logout"/></svg> <span>{{ __('Logout') }}</span></button></form>
   </div>
-<div id="ccsR48Network" class="ccs-r48-network" data-probe="{{ url('ccs-ui/v2-laravel.js') }}" hidden role="status" aria-live="polite" aria-atomic="true"><span class="ccs-r48-network-symbol" aria-hidden="true"></span><span id="ccsR48NetworkText"></span></div>
-@verbatim
-<style id="ccs-r48-network-style">
-.ccs-v2-live .top .ccs-r48-network{position:absolute;inset-inline:0;top:100%;z-index:20;display:flex;align-items:center;justify-content:center;gap:8px;padding:7px 12px;min-height:28px;box-sizing:border-box;font-size:12px;font-weight:700;line-height:1.35;text-align:center;pointer-events:none;box-shadow:0 2px 8px #0002}
-.ccs-v2-live .top .ccs-r48-network[hidden],#ccsR48NetworkDot[hidden]{display:none!important}
-.ccs-r48-network[data-state=offline]{background:#9f2430;color:#fff}.ccs-r48-network[data-state=slow]{background:#f4c66b;color:#382200}.ccs-r48-network[data-state=restored]{background:#087a47;color:#fff}
-.ccs-r48-network-symbol,#ccsR48NetworkDot{display:inline-block;width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:currentColor}
-#ccsR48NetworkDot{align-self:center;margin-inline-start:2px;color:#e05260}#ccsR48NetworkDot[data-state=slow]{color:#e5a42d}
-@media print{#ccsR48Network,#ccsR48NetworkDot{display:none!important}}
-</style>
-<script id="ccs-r48-network-script">
-(()=>{'use strict';
- function start(){
-  const banner=document.getElementById('ccsR48Network'),label=document.getElementById('ccsR48NetworkText'),dot=document.getElementById('ccsR48NetworkDot');
-  if(!banner||!label||!dot||banner.dataset.ready)return;banner.dataset.ready='1';
-  const text=s=>typeof window.ccsText==='function'?window.ccsText(s):s;
-  const probeURL=new URL(banner.dataset.probe,location.href);
-  if(probeURL.origin!==location.origin)return;
-  let state='normal',failures=0,slowHits=0,fastHits=0,busy=false,again=false,sequence=0,timer,hideTimer,controller;
-  window.ccsR48NetworkUnavailable=navigator.onLine===false;
-  function flash(kind,message,ms){
-   clearTimeout(hideTimer);banner.dataset.state=kind;label.textContent=text(message);banner.hidden=false;
-   hideTimer=setTimeout(()=>{banner.hidden=true;label.textContent='';},ms);
-  }
-  function setState(next,message){
-   if(next===state)return;
-   const previous=state;state=next;
-   dot.hidden=next==='normal';dot.dataset.state=next;
-   dot.title=text(next==='offline'?'Dashboard connection unavailable':next==='slow'?'Slow dashboard connection':'Connected');
-   dot.setAttribute('aria-label',dot.title);
-   if(next==='offline')flash('offline',message||'Dashboard currently offline',5000);
-   else if(next==='slow')flash('slow','Connection slow - dashboard may respond slowly',4500);
-   else if(previous==='offline')flash('restored','Connection restored - dashboard online',3000);
-   else if(previous==='slow')flash('restored','Connection back to normal',2500);
-  }
-  function schedule(delay){clearTimeout(timer);if(!document.hidden)timer=setTimeout(check,delay);}
-  function offline(){
-   sequence++;controller?.abort();window.ccsR48NetworkUnavailable=true;failures=2;slowHits=fastHits=0;
-   setState('offline','Dashboard currently offline - no internet connection');schedule(5000);
-  }
-  async function check(){
-   clearTimeout(timer);if(document.hidden)return;
-   if(navigator.onLine===false){offline();return;}
-   if(busy){again=true;return;}
-   busy=true;const version=++sequence;controller=new AbortController();
-   const started=performance.now(),timeout=setTimeout(()=>controller.abort(),5000);
-   try{
-    // A same-origin HEAD request for an existing static asset. No customer data,
-    // application POST, or authenticated session activity is involved.
-    const response=await fetch(probeURL.href,{method:'HEAD',cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
-    if(!response.ok)throw Error('Server unavailable');
-    if(version!==sequence||navigator.onLine===false)return;
-    window.ccsR48NetworkUnavailable=false;failures=0;
-    const elapsed=performance.now()-started;
-    if(state==='offline'){slowHits=elapsed>=1800?1:0;fastHits=0;setState('normal');}
-    else if(elapsed>=1800){fastHits=0;if(++slowHits>=2)setState('slow');}
-    else{slowHits=0;if(++fastHits>=2)setState('normal');}
-   }catch(error){
-    if(version!==sequence)return;
-    window.ccsR48NetworkUnavailable=true;slowHits=fastHits=0;
-    if(++failures>=2)setState('offline',navigator.onLine===false?'Dashboard currently offline - no internet connection':'Dashboard currently offline - server connection unavailable');
-   }finally{
-    clearTimeout(timeout);busy=false;controller=null;
-    const immediate=again;again=false;schedule(immediate?0:(window.ccsR48NetworkUnavailable?5000:15000));
-   }
-  }
-  window.addEventListener('offline',offline);window.addEventListener('online',()=>{if(!document.hidden){if(busy){again=true;}else schedule(0);}});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(timer);sequence++;controller?.abort();}else if(busy){again=true;}else schedule(0);});
-  window.addEventListener('pageshow',e=>{if(e.persisted)schedule(0);});
-  if(navigator.onLine===false)offline();else schedule(0);
- }
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
-})();
-</script>
-@endverbatim
+
+{{-- R63: legacy R48 network banner and monitor retired. --}}
+
 </header>

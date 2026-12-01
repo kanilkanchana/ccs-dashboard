@@ -7,15 +7,16 @@ use App\Http\Middleware\CustomerPortalAccess;
 
 Route::prefix('customer')->name('customer.')->middleware(\App\Http\Middleware\CcsLanguage::class)->group(function(){
     Route::get('/demo',function(){return response()->view('customer.demo')->header('Cache-Control','no-store, private')->header('X-Robots-Tag','noindex, nofollow');})->middleware('throttle:60,1')->name('demo');
-    Route::get('/login',[CustomerPortalAuthController::class,'form'])->name('login');
-    Route::post('/plate/login',[\App\Http\Controllers\CcsPlateAccountController::class,'login'])->middleware('throttle:5,1,ccs-plate-login')->name('plate.login');
-    Route::post('/plate/code',[\App\Http\Controllers\CcsPlateAccountController::class,'requestCode'])->middleware('throttle:4,1,ccs-plate-code')->name('plate.request');
-    Route::post('/plate/verify',[\App\Http\Controllers\CcsPlateAccountController::class,'verifyCode'])->middleware('throttle:6,1,ccs-plate-verify')->name('plate.verify');
-    Route::post('/plate/password',[\App\Http\Controllers\CcsPlateAccountController::class,'setPassword'])->middleware('throttle:5,1,ccs-plate-password')->name('plate.password');
-    Route::post('/email/request',[\App\Http\Controllers\CustomerEmailOtpController::class,'send'])->middleware('throttle:10,1')->name('email.request');
-    Route::post('/email/verify',[\App\Http\Controllers\CustomerEmailOtpController::class,'verify'])->middleware('throttle:12,1')->name('email.verify');
+    // CCS R57 CUSTOMER AUTH
+    require __DIR__.'/ccs_r57_customer_auth.php';
+    
+    
+    
+    
+    
+    
     Route::get('/session',function(){return response()->json(['csrf_token'=>csrf_token()])->header('Cache-Control','no-store, private');})->middleware('throttle:30,1')->name('session');
-    Route::post('/login',[CustomerPortalAuthController::class,'login'])->middleware('throttle:5,1')->name('login.submit');
+    
     Route::post('/logout',[CustomerPortalAuthController::class,'logout'])->middleware('throttle:30,1')->name('logout');
     Route::middleware([CustomerPortalAccess::class,'throttle:60,1'])->group(function(){
         Route::get('/warranties',[\App\Http\Controllers\CcsCustomerWarrantyPageController::class,'customer'])->name('warranty-page');
@@ -24,6 +25,8 @@ Route::prefix('customer')->name('customer.')->middleware(\App\Http\Middleware\Cc
         Route::get('/job-cards/{id}',[\App\Http\Controllers\CcsJobCardDocumentController::class,'customer'])->whereNumber('id')->middleware('throttle:20,1')->name('jobs.document');
         Route::prefix('api')->name('api.')->group(function(){
             Route::get('/serial-lookup',[\App\Http\Controllers\CcsSerialLookupController::class,'customer'])->name('serial-lookup');
+            // CCS R76 read-only service book (inherits customer portal authorization and throttling).
+            Route::get('/service-book-r76',[\App\Http\Controllers\CcsCustomerServiceBookR76Controller::class,'index'])->name('service-book-r76');
             Route::get('/me',[CustomerPortalController::class,'me'])->name('me');
             Route::get('/vehicles',[CustomerPortalController::class,'vehicles'])->name('vehicles');
             Route::get('/search',[CustomerPortalController::class,'search'])->name('search');

@@ -1,4 +1,6 @@
 <?php
+// CCS_R78_LOGIN_SHARE
+// CCS_R77_SCOPED_PORTAL
 namespace App\Http\Controllers;
 use App\Services\CcsJobCardPaper;
 use Illuminate\Http\Request;
@@ -26,8 +28,10 @@ final class CcsJobCardDocumentController extends Controller
     {
         $data=$request->validate(['vehicle_id'=>'nullable|integer|min:1']);
         $id=$this->account($request);
-        $vehicles=DB::table('vehicles')->where('customer_id',$id)->whereNull('deleted_at')->where('is_system_walkin',false)->orderBy('registration_number')->get(['id','registration_number','make','model']);
+        $loginVehicle=\App\Services\CcsCustomerLoginScopeR77::vehicle($request);
+        $vehicles=DB::table('vehicles')->where('customer_id',$id)->when($loginVehicle,fn($q,$v)=>$q->where('id',$v))->whereNull('deleted_at')->where('is_system_walkin',false)->orderBy('registration_number')->get(['id','registration_number','make','model']);
         $vehicleId=(int)($data['vehicle_id']??0);
+        if($loginVehicle!==null){abort_if($vehicleId&&$vehicleId!==$loginVehicle,404);$vehicleId=$loginVehicle;}
         abort_if($vehicleId&&!$vehicles->contains('id',$vehicleId),404);
         $jobs=$this->jobs($id)->when($vehicleId,fn($q)=>$q->where('v.id',$vehicleId))->orderByDesc('j.id')->paginate(15)->withQueryString();
         return response()->view('customer.job-cards',compact('jobs','vehicles','vehicleId'))->header('Cache-Control','private, no-store')->header('X-Robots-Tag','noindex, nofollow');
@@ -37,7 +41,8 @@ final class CcsJobCardDocumentController extends Controller
     private function document(Request $request,int $id,?int $customerId)
     {
         $input=$request->validate(['record'=>'nullable|integer|min:1','download'=>'nullable|boolean']);
-        $job=$this->jobs($customerId)->where('j.id',$id)->first();abort_unless($job,404);
+        $loginVehicle=$customerId===null?null:\App\Services\CcsCustomerLoginScopeR77::vehicle($request);
+        $job=$this->jobs($customerId)->when($loginVehicle,fn($q,$v)=>$q->where('v.id',$v))->where('j.id',$id)->first();abort_unless($job,404);
         $records=DB::table('battery_service_records')->where('repair_job_id',$job->id)->where('vehicle_id',$job->vehicle_id);
         $record=isset($input['record'])?(clone $records)->where('id',$input['record'])->first():(clone $records)->orderByDesc('id')->first();
         abort_if(isset($input['record'])&&!$record,404);
@@ -47,6 +52,7 @@ final class CcsJobCardDocumentController extends Controller
         if($record&&($serviceLines=CcsBatteryController::intakeServiceLines($record->notes))!==null)$services=$serviceLines;
         $received=Carbon::parse($job->received_at??$job->created_at)->timezone('Asia/Colombo');
         $paper=['job_number'=>$job->job_number,'vehicle'=>trim($job->make.' '.$job->model),'plate'=>$job->registration_number,'customer'=>$job->customer_name,'phone'=>$job->phone,'date'=>$received->format('Y-m-d'),'time'=>$received->format('h:i A'),'nature'=>$job->service_type?:str_replace('_',' ',$job->job_category??'Repair / service'),'mileage'=>$record->mileage_km??$job->mileage_at_service_km,'service_date'=>$record->service_date??null,'module_count'=>$record->module_count??34,'readings'=>$readings,'services'=>$services];
+        if($customerId!==null&&\App\Services\CcsCustomerLoginScopeR77::guest($request)){$paper['customer']='Shared vehicle access';$paper['phone']='';}
         $headers=['Cache-Control'=>'private, no-store','X-Robots-Tag'=>'noindex, nofollow','X-Content-Type-Options'=>'nosniff'];
         if($request->boolean('download')){
             try{$pdf=app(CcsJobCardPaper::class)->pdf($paper);}catch(\Throwable $e){\Illuminate\Support\Facades\Log::warning('CCS job card PDF unavailable',['type'=>get_class($e)]);abort(503,'PDF is unavailable. Use Print / Save as PDF from the job card preview.');}

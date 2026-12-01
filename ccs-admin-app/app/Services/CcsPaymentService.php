@@ -6,22 +6,25 @@ use Illuminate\Validation\ValidationException;
 class CcsPaymentService
 {
     // Caller must hold an invoice row lock inside a transaction.
-    public function record(object $invoice, float $tendered, string $method, ?string $reference, string $token, int $userId): array
+    public function record(object $invoice, float $tendered, string $method, ?string $reference, string $token, int $userId, bool $allowCashChange = true): array
     {
-        $prior=DB::table('payments')->where('request_token',$token)->first();
-        if($prior){
-            if((int)$prior->invoice_id!==(int)$invoice->id)throw ValidationException::withMessages(['amount_lkr'=>'This payment token belongs to another invoice. Refresh and try again.']);
-            return ['duplicate'=>true,'change_cents'=>0];
+        $given = CcsInvoiceCorrectionMath::cents($tendered);
+        $prior = $this->replay((int)$invoice->id, $given, $method, $reference, $token);
+        if ($prior !== null) return $prior;
+        $finalizedInvoice = DB::table('invoices')->where('finalization_request_token', $token)->value('id');
+        if ($finalizedInvoice && (!$allowCashChange || (int)$finalizedInvoice !== (int)$invoice->id)) {
+            throw ValidationException::withMessages(['amount_lkr' => 'This payment token belongs to another invoice. Refresh and try again.']);
         }
         if(!in_array($invoice->status,['issued','partially_paid','paid'],true))throw ValidationException::withMessages(['amount_lkr'=>'Finalize this invoice before receiving a payment.']);
         $total=(int)round((float)$invoice->total_lkr*100);
         $already=DB::table('payments')->where('invoice_id',$invoice->id)->pluck('amount_lkr')->reduce(fn(int $sum,$value)=>$sum+(int)round((float)$value*100),0);
-        $given=(int)round($tendered*100);$remaining=max(0,$total-$already);
+        $remaining=max(0,$total-$already);
         if($given<=0||$remaining<=0)throw ValidationException::withMessages(['amount_lkr'=>'Enter a positive payment for an invoice with a remaining balance.']);
-        if($method!=='cash'&&$given>$remaining)throw ValidationException::withMessages(['amount_lkr'=>'This payment exceeds the remaining balance.']);
+        if((!$allowCashChange || $method!=='cash')&&$given>$remaining)throw ValidationException::withMessages(['amount_lkr'=>'This payment exceeds the remaining balance.']);
         $amount=min($given,$remaining);$newPaid=$already+$amount;
         DB::table('payments')->insert([
             'invoice_id'=>$invoice->id,'amount_lkr'=>number_format($amount/100,2,'.',''),
+            'tendered_lkr'=>CcsInvoiceCorrectionMath::decimal($given),
             'method'=>$method,'reference'=>$reference,'request_token'=>$token,'received_by_user_id'=>$userId,
             'paid_at'=>now(),'created_at'=>now(),'updated_at'=>now(),
         ]);
@@ -35,5 +38,19 @@ class CcsPaymentService
             'created_at'=>now(),'updated_at'=>now(),
         ]);
         return ['duplicate'=>false,'change_cents'=>$given-$amount];
+    }
+
+    public function replay(int $invoiceId, int $given, string $method, ?string $reference, string $token): ?array
+    {
+        $prior = DB::table('payments')->where('request_token', $token)->first();
+        if (!$prior) return null;
+
+        $amount = CcsInvoiceCorrectionMath::cents($prior->amount_lkr);
+        $originalTender = CcsInvoiceCorrectionMath::cents($prior->tendered_lkr ?? $prior->amount_lkr);
+        if ((int)$prior->invoice_id !== $invoiceId || $amount <= 0 || $given !== $originalTender
+            || $prior->method !== $method || (string)$prior->reference !== (string)$reference) {
+            throw ValidationException::withMessages(['amount_lkr' => 'Payment details differ from the original request. Refresh and review the receipt.']);
+        }
+        return ['duplicate' => true, 'change_cents' => $originalTender - $amount];
     }
 }

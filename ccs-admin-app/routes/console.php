@@ -30,3 +30,7 @@ require __DIR__.'/ccs_facebook_schedule.php';
 require __DIR__.'/ccs_warranty_reminders.php';
 
 require __DIR__.'/ccs_notification_automation.php';
+
+require __DIR__.'/ccs_r57_console.php';
+
+require __DIR__.'/ccs_r64_console.php';

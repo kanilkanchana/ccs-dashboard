@@ -63,6 +63,23 @@ html[data-ccs-theme="dark"] #ccsPageContent .ccs-billing .r38-correct{background
 #ccsPageContent .ccs-billing .r38-side-action .bill-link{flex:1;white-space:normal;text-align:center}
 @media(max-width:900px){#ccsPageContent .ccs-billing .bill-head{flex-wrap:wrap}#ccsPageContent .ccs-billing .bill-head .bill-actions{justify-content:flex-start}}
 
+
+/* R84: only the draft invoice's approval and finalization controls. */
+#ccs-r84-finalize-actions{margin-top:18px;padding:14px;border:1px solid var(--edge,#777);border-radius:12px;background:transparent}
+#ccs-r84-finalize-actions .r84-approval{display:flex!important;align-items:flex-start!important;gap:10px!important;margin:0 0 14px!important;cursor:pointer;font-size:13px!important;line-height:1.5!important;color:inherit!important}
+#ccs-r84-finalize-actions .r84-approval input{appearance:auto!important;-webkit-appearance:checkbox!important;width:19px!important;height:19px!important;min-height:19px!important;flex:0 0 19px!important;margin:1px 0 0!important;padding:0!important;accent-color:#dcae25!important;cursor:pointer}
+html #ccsPageContent .ccs-billing #ccs-r84-finalize-actions #ccs-r84-finalize-button,html .ccs-billing #ccs-r84-finalize-actions #ccs-r84-finalize-button{display:flex!important;align-items:center!important;justify-content:center!important;gap:11px!important;box-sizing:border-box!important;width:100%!important;min-height:52px!important;height:auto!important;padding:13px 15px!important;border:1px solid #e2b42b!important;border-radius:11px!important;background:#f5c43b!important;background-image:linear-gradient(110deg,#ffe483,#f2bf29)!important;color:#201800!important;font-size:15px!important;font-weight:750!important;line-height:1.35!important;text-align:center!important;white-space:normal!important;box-shadow:0 3px 12px #d4a31e36!important;cursor:pointer!important;opacity:1!important;transition:background-color .15s,box-shadow .15s!important}
+#ccs-r84-finalize-actions #ccs-r84-finalize-button svg{width:20px!important;height:20px!important;flex:0 0 20px!important;color:inherit!important;stroke:currentColor!important}
+#ccs-r84-finalize-actions #ccs-r84-finalize-button span{color:inherit!important}
+html #ccsPageContent .ccs-billing #ccs-r84-finalize-actions #ccs-r84-finalize-button:not(:disabled):hover,html .ccs-billing #ccs-r84-finalize-actions #ccs-r84-finalize-button:not(:disabled):hover{background:#ffdc61!important;background-image:none!important;box-shadow:0 4px 14px #d4a31e66!important}
+html #ccsPageContent .ccs-billing #ccs-r84-finalize-actions #ccs-r84-finalize-button:disabled,html .ccs-billing #ccs-r84-finalize-actions #ccs-r84-finalize-button:disabled{background:#474747!important;background-image:none!important;border-color:#626262!important;color:#e2e2e2!important;box-shadow:none!important;cursor:not-allowed!important;opacity:1!important}
+html .ccs-billing #ccs-r84-finalize-actions #ccs-r84-finalize-button:focus-visible,html .ccs-billing #ccs-r84-finalize-actions .r84-approval input:focus-visible{outline:2px solid #edc443!important;outline-offset:3px!important}
+#ccs-r84-finalize-actions .r84-finalize-help{margin:9px 0 0!important;color:inherit!important;opacity:.78;font-size:12px!important;text-align:center;line-height:1.5}
+#ccs-r84-finalize-actions .r84-ready{display:none}
+#ccs-r84-finalize-actions:has(#ccs-r84-finalize-confirm:checked) .r84-awaiting{display:none}
+#ccs-r84-finalize-actions:has(#ccs-r84-finalize-confirm:checked) .r84-ready{display:inline}
+@media(prefers-reduced-motion:reduce){#ccs-r84-finalize-actions #ccs-r84-finalize-button{transition:none!important}}
+
 /* Warranty Box Styling */
 .bill-warranty { margin-bottom: 15px; padding: 12px; background: #163625; border: 1px solid #528c74; border-radius: 8px; }
 .bill-warranty h3 { margin: 0 0 5px; font-size: 14px; color: #b5f5c9; }
@@ -141,6 +158,9 @@ $warrantyTerms=json_decode($warranty->terms_snapshot,true) ?? [];
  </div>
  <div class="bill-amount" style="margin-top: 20px;"><span>{{ __('Subtotal') }}</span><b>Rs. {{ number_format($invoice->subtotal_lkr,2) }}</b></div>  
  <div class="bill-amount"><span>Discount</span><b style="color: #ffcc00;">- Rs. {{ number_format($invoice->discount_lkr,2) }}</b></div>  
+ @if((float)$invoice->tax_lkr > 0)
+ <div class="bill-amount"><span>{{ __('Tax') }}</span><b>Rs. {{ number_format($invoice->tax_lkr, 2) }}</b></div>
+ @endif
  <div class="bill-amount" style="border-top: 1px solid #315451; padding-top: 10px;"><span>{{ __('Grand Total') }}</span><b style="font-size: 16px;">Rs. {{ number_format($invoice->total_lkr,2) }}</b></div>  
  <div class="bill-amount"><span>{{ __('Paid So Far') }}</span><b style="color: #a4eac1;">Rs. {{ number_format($paid,2) }}</b></div>  
  @if($isIssued)
@@ -218,8 +238,22 @@ $runningPaidCents+=(int)round((float)$receipt->amount_lkr*100);
 </div>
 @endif
 
- <label><input type="checkbox" name="confirmation" value="1" required style="width:auto;min-height:0;margin-right:6px">I checked this invoice and approve finalizing it</label>  
- <button type="submit" style="background: #ffcc00; color: #000; width: 100%; margin-top: 10px;">Finalize Invoice</button>  
+ {{-- CCS_R84_FINALIZE_CTA: presentation only; preserve original submit and required approval. --}}
+ <div id="ccs-r84-finalize-actions" class="no-print">
+  <label class="r84-approval" for="ccs-r84-finalize-confirm"><input id="ccs-r84-finalize-confirm" type="checkbox" name="confirmation" value="1" required><span>{{ __('I checked this invoice and approve finalizing it') }}</span></label>
+  <button id="ccs-r84-finalize-button" class="btn primary r84-finalize-cta" type="submit" aria-describedby="ccs-r84-finalize-help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h3"/></svg><span>{{ __('Finalize Invoice') }}</span><svg class="r84-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+  <p class="r84-finalize-help" id="ccs-r84-finalize-help"><span class="r84-awaiting">{{ __('Tick the approval checkbox to enable finalization.') }}</span><span class="r84-ready">{{ __('Confirm payment and complete this invoice.') }}</span></p>
+ </div>
+ <script>
+ (()=>{
+   const approval=document.getElementById('ccs-r84-finalize-confirm'),button=document.getElementById('ccs-r84-finalize-button');
+   if(!approval||!button)return;
+   const sync=()=>{button.disabled=!approval.checked;};
+   approval.addEventListener('change',sync);
+   window.addEventListener('pageshow',event=>{if(event.persisted)sync();});
+   sync();
+ })();
+ </script>
  </form>  
  
  @elseif($isIssued)  

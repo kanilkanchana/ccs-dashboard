@@ -78,7 +78,8 @@ class CcsAdminController extends Controller
         $filters=$request->validate(['period'=>'nullable|in:7,30,90','screen'=>'nullable|in:overview,charts,alerts','v2_data'=>'nullable|in:1']);
         $overview=app(\App\Services\CcsV2Overview::class)->data($request->user(),(int)($filters['period']??30));
         if($request->boolean('v2_data'))return response()->json($overview)->header('Cache-Control','no-store, private');
-        return view('ccs.dashboard',['overview'=>$overview,'screen'=>$filters['screen']??'overview']);
+        if ($request->header('X-CCS-R64-Fragment') === '1') return response()->view('ccs.partials.r64-dashboard-fragment',['overview'=>$overview,'screen'=>$filters['screen']??'overview'])->header('X-CCS-Smart-Fragment','r64')->header('Cache-Control','no-store, private');
+  return view('ccs.dashboard',['overview'=>$overview,'screen'=>$filters['screen']??'overview']);
     }
 
     public function updateCustomer(Request $request,int $id)
@@ -249,6 +250,10 @@ class CcsAdminController extends Controller
             $job=DB::table('repair_jobs')->where('id',$id)->whereNull('deleted_at')->lockForUpdate()->first();abort_unless($job,404);
             abort_unless($this->jobQuery()->where('j.id',$id)->exists(),404);
             if(!self::manualJobStatusAllowed($data['status'],$job->status))throw ValidationException::withMessages(['status'=>'Choose Received, New Enquiry, Testing, Ready, Delivered or Closed.']);
+            if (in_array($data['status'], ['delivered', 'closed'], true) && $data['status'] !== $job->status
+                && DB::table('invoices')->where('repair_job_id', $id)->where('status', 'draft')->exists()) {
+                throw ValidationException::withMessages(['status' => 'Finalize or cancel the draft invoice before delivering or closing this job.']);
+            }
             $updates=['status'=>$data['status'],'completed_at'=>in_array($data['status'],['ready','delivered','completed','closed'],true)?($job->completed_at??now()):null,'updated_at'=>now()];
             if($data['status']===$job->status && !isset(self::MANUAL_JOB_STATUSES[$job->status]))$updates['completed_at']=$job->completed_at;
             if(array_key_exists('diagnosis',$data))$updates['diagnosis']=$data['diagnosis'];
@@ -338,8 +343,8 @@ class CcsAdminController extends Controller
         $data=$request->validate([
             'repair_job_id'=>'required|integer|exists:repair_jobs,id',
             'description'=>'required|array|min:1|max:20','description.*'=>'required|string|max:200',
-            'quantity'=>'required|array','quantity.*'=>'required|numeric|gt:0|lte:10000',
-            'unit_price'=>'required|array','unit_price.*'=>'required|numeric|min:0|lte:99999999',
+            'quantity'=>'required|array','quantity.*'=>'required|numeric|gt:0|lte:10000|decimal:0,2',
+            'unit_price'=>'required|array','unit_price.*'=>'required|numeric|min:0|lte:99999999|decimal:0,2',
             'item_year'=>'nullable|array|max:20', 'item_year.*'=>'nullable|string|max:50',
             'item_condition'=>'nullable|array|max:20', 'item_condition.*'=>'nullable|string|max:80',
             'item_supplier'=>'nullable|array|max:20', 'item_supplier.*'=>'nullable|string|max:150',
@@ -348,7 +353,8 @@ class CcsAdminController extends Controller
             'stock_unit_id'=>'nullable|array|max:20','stock_unit_id.*'=>'nullable|integer|min:1',
             'module_voltage'=>'nullable|array|max:20','module_voltage.*'=>'nullable|numeric|min:0|max:99999.999','module_position'=>'nullable|array|max:20','module_position.*'=>'nullable|integer|min:1|max:100','requires_serial'=>'nullable|array|max:20','requires_serial.*'=>'nullable|boolean','is_battery_module'=>'nullable|array|max:20','is_battery_module.*'=>'nullable|boolean','manual_serial'=>'nullable|array|max:20','manual_serial.*'=>'nullable|string|max:100',
             'item_origin'=>'nullable|array|max:20','item_origin.*'=>'nullable|in:service,manual_part,customer_supplied',
-            'discount'=>'nullable|numeric|min:0',
+            'discount'=>'nullable|numeric|min:0|decimal:0,2|max:9999999999.99',
+            'displayed_tax_rate_bps'=>'nullable|integer|min:0|max:10000',
             'is_credit_sale'=>'nullable|boolean',
             'invoice_locale'=>'nullable|in:en,si,ta,si_LK,ta_LK','initial_received'=>'nullable|numeric|min:0|decimal:0,2|max:9999999999.99',
             'initial_method'=>'nullable|in:cash,card,bank_transfer,other','initial_reference'=>'nullable|string|max:100',
@@ -361,7 +367,7 @@ class CcsAdminController extends Controller
         if(count($data['description'])!==count($data['quantity']) || count($data['description'])!==count($data['unit_price']))
             throw ValidationException::withMessages(['description'=>'Line item arrays must be same length.']);
         
-        $lines=[]; $subtotal=0;
+        $lines=[];
         foreach($data['description'] as $key=>$desc){
             if(!isset($data['quantity'][$key],$data['unit_price'][$key])) throw ValidationException::withMessages(['description'=>'Missing quantity or price.']);
             $qty=(float)$data['quantity'][$key]; $price=(float)$data['unit_price'][$key];
@@ -370,8 +376,17 @@ class CcsAdminController extends Controller
             if(empty($data['inventory_item_id'][$key])&&(!empty($data['requires_serial'][$key])||!empty($data['is_battery_module'][$key]))&&($origin==='service'||$qty!=1))throw ValidationException::withMessages(['description'=>'Serialized parts and battery modules must be part lines with quantity 1.']);
             if($origin==='service'&&empty($data['inventory_item_id'][$key])&&$serial!=='')throw ValidationException::withMessages(['description'=>'A service cannot have a part serial number.']);
             if($serial!==''&&$qty!=1)throw ValidationException::withMessages(['description'=>'Add each serialized manual part as a separate item with quantity 1.']);
-            $line=round($qty*$price,2); $subtotal+=$line;
-            $lines[]=['description'=>$desc,'quantity'=>$qty,'unit_price_lkr'=>$price,'line_total_lkr'=>$line,'item_year'=>$data['item_year'][$key]??null,'item_condition'=>$data['item_condition'][$key]??null,'item_supplier'=>$data['item_supplier'][$key]??null,'module_voltage'=>$data['module_voltage'][$key]??null,'module_position'=>$data['module_position'][$key]??null,'requires_serial'=>!empty($data['requires_serial'][$key])||!empty($data['is_battery_module'][$key]),'is_battery_module'=>!empty($data['is_battery_module'][$key]),'serial_number'=>$serial!==''?$serial:null,'item_origin'=>$origin];
+            try {
+                $line = \App\Services\CcsInvoiceCorrectionMath::decimal(
+                    \App\Services\CcsInvoiceCorrectionMath::lineTotal(
+                        \App\Services\CcsInvoiceCorrectionMath::cents($data['quantity'][$key]),
+                        \App\Services\CcsInvoiceCorrectionMath::cents($data['unit_price'][$key])
+                    )
+                );
+            } catch (\InvalidArgumentException $e) {
+                throw ValidationException::withMessages(['unit_price' => $e->getMessage()]);
+            }
+            $lines[$key]=['description'=>$desc,'quantity'=>$qty,'unit_price_lkr'=>$price,'line_total_lkr'=>$line,'item_year'=>$data['item_year'][$key]??null,'item_condition'=>$data['item_condition'][$key]??null,'item_supplier'=>$data['item_supplier'][$key]??null,'module_voltage'=>$data['module_voltage'][$key]??null,'module_position'=>$data['module_position'][$key]??null,'requires_serial'=>!empty($data['requires_serial'][$key])||!empty($data['is_battery_module'][$key]),'is_battery_module'=>!empty($data['is_battery_module'][$key]),'serial_number'=>$serial!==''?$serial:null,'item_origin'=>$origin];
         }
         
         $savedReceipt=DB::table('payments as p')->join('invoices as i','i.id','=','p.invoice_id')->where('p.request_token',$data['initial_request_token'])->where('i.repair_job_id',$data['repair_job_id'])->value('i.id');
@@ -379,18 +394,35 @@ class CcsAdminController extends Controller
         $lines=app(\App\Services\CcsStockService::class)->prepareLines($lines,$data);
         $serialsInBill=[];
         foreach($lines as $line){if(isset($line['serial_number'])&&$line['serial_number']!==''){$serialKey=mb_strtoupper($line['serial_number']);if(isset($serialsInBill[$serialKey]))throw ValidationException::withMessages(['stock'=>'A serial number appears twice in this invoice.']);$serialsInBill[$serialKey]=true;}}
-        $subtotal=array_sum(array_column($lines,'line_total_lkr'));
-        $discount=round((float)($data['discount']??0),2);
-        if($discount>$subtotal)throw ValidationException::withMessages(['discount'=>'Discount cannot exceed subtotal.']);
-        
+        $subtotalCents = array_sum(array_map(
+            \App\Services\CcsInvoiceCorrectionMath::cents(...),
+            array_column($lines, 'line_total_lkr')
+        ));
+        if ($subtotalCents > \App\Services\CcsInvoiceCorrectionMath::MAX_CENTS) {
+            throw ValidationException::withMessages(['unit_price' => 'Invoice subtotal exceeds the supported limit.']);
+        }
+        $discountCents = \App\Services\CcsInvoiceCorrectionMath::cents($data['discount'] ?? 0);
+        if ($discountCents > $subtotalCents) {
+            throw ValidationException::withMessages(['discount' => 'Discount cannot exceed subtotal.']);
+        }
+        $subtotal = \App\Services\CcsInvoiceCorrectionMath::decimal($subtotalCents);
+        $discount = \App\Services\CcsInvoiceCorrectionMath::decimal($discountCents);
         $initialReceived=(float)($data['initial_received']??0);
-        $totalCents=(int)round(($subtotal-$discount)*100);
+        $taxRate = (int)config('ccs_finance.pos_tax_rate_bps', 0);
+        if ($taxRate < 0 || $taxRate > 10000 || $taxRate !== (int)($data['displayed_tax_rate_bps'] ?? 0)) {
+            throw ValidationException::withMessages(['discount' => 'The invoice tax configuration changed. Reload and review the total.']);
+        }
+        $taxCents = \App\Services\CcsInvoiceCorrectionMath::tax($subtotalCents - $discountCents, $taxRate);
+        $totalCents = $subtotalCents - $discountCents + $taxCents;
+        if ($totalCents > \App\Services\CcsInvoiceCorrectionMath::MAX_CENTS) {
+            throw ValidationException::withMessages(['unit_price' => 'Invoice total exceeds the supported limit.']);
+        }
         if($totalCents===0&&$initialReceived>0)throw ValidationException::withMessages(['initial_received'=>'No payment is needed for a zero-total invoice.']);
         $isCreditSale = $request->boolean('is_credit_sale') || ($initialReceived>0 && (int)round($initialReceived*100)<$totalCents);
         $invoiceStatus = 'draft'; // POS prepares the invoice; finalization is the only payment commit point.
         if(($data['initial_method']??'cash')!=='cash' && (int)round($initialReceived*100)>$totalCents)throw ValidationException::withMessages(['initial_received'=>'This payment exceeds the invoice total.']); 
 
-        $invoiceId=DB::transaction(function()use($data,$lines,$subtotal,$discount,$isCreditSale,$invoiceStatus,$initialReceived,$request){
+        $invoiceId=DB::transaction(function()use($data,$lines,$subtotal,$discount,$totalCents,$taxCents,$taxRate,$isCreditSale,$invoiceStatus,$request){
             DB::table('repair_jobs')->where('id',$data['repair_job_id'])->lockForUpdate()->first();
             
             $prior=DB::table('payments')->where('request_token',$data['initial_request_token'])->first();
@@ -428,10 +460,11 @@ class CcsAdminController extends Controller
                 'repair_job_id'=>$data['repair_job_id'],
                 'status'=>$invoiceStatus,
                 'is_credit_sale'=>$isCreditSale, 
-                'subtotal_lkr'=>round($subtotal,2),
+                'subtotal_lkr'=>$subtotal,
                 'discount_lkr'=>$discount,
-                'tax_lkr'=>0,
-                'total_lkr'=>round($subtotal-$discount,2),
+                'tax_lkr'=>\App\Services\CcsInvoiceCorrectionMath::decimal($taxCents),
+                'tax_rate_bps'=>$taxRate,
+                'total_lkr'=>\App\Services\CcsInvoiceCorrectionMath::decimal($totalCents),
                 'issued_at'=>$invoiceStatus!=='draft' ? now() : null,
                 'created_at'=>now(),
                 'updated_at'=>now()
@@ -464,7 +497,7 @@ class CcsAdminController extends Controller
         
         $invoiceWarranties = DB::table('warranties as w')
             ->join('warranty_rules as r','r.id','=','w.warranty_rule_id')->where('w.repair_job_id',$invoice->repair_job_id)
-            ->where('r.approved_by_owner',true)->where('r.active',true)->select('w.*')->orderByDesc('w.id')->get()
+            ->where('r.approved_by_owner',true)->select('w.*')->orderByDesc('w.id')->get()
             ->filter(function($entry){$terms=json_decode($entry->terms_snapshot,true);return is_array($terms)&&($terms['provisional']??true)===false;})
             ->map(function($entry){$terms=json_decode($entry->terms_snapshot,true);$entry->rule_name=$terms['name']??'Warranty';$entry->duration_months=$terms['duration_months']??null;$entry->benefits=app(\App\Services\CcsWarrantyBenefits::class)->summary($entry->id,$terms);return $entry;});
         return view('ccs.invoice',compact('invoice','items','invoiceWarranties'));
@@ -492,56 +525,60 @@ class CcsAdminController extends Controller
         $request->validate(['date' => ['nullable', 'date_format:Y-m-d']]);
         $selectedDateStr = $request->query('date') ?: null;
         $dateLabel = $selectedDateStr ?: __('All Dates');
-        $invoices = $this->customerCreditQuery(false)->orderByDesc('i.created_at')->orderByDesc('i.id')->get();
-        $payments = DB::table('payments')->whereIn('invoice_id', $invoices->pluck('id'))
-            ->orderBy('paid_at')->orderBy('id')->get();
-        $paymentsByInvoice = $payments->groupBy('invoice_id');
-        $itemsByInvoice = DB::table('invoice_items')->whereIn('invoice_id', $invoices->pluck('id'))->orderBy('id')->get()->groupBy('invoice_id');
-        $dailySales = [];
-        $outstandingDues = [];
-        $paymentHistory = [];
-        $totalDueCents = 0;
-        $salesCents = 0;
-        $receiptsCents = 0;
-        foreach ($invoices as $invoice) {
-            $totalCents = (int) round((float) $invoice->total_lkr * 100);
-            $paidCents = 0;
-            foreach ($paymentsByInvoice->get($invoice->id, collect()) as $payment) {
-                $amountCents = (int) round((float) $payment->amount_lkr * 100);
-                $previousCents = max(0, $totalCents - $paidCents);
-                $paidCents += $amountCents;
-                $paymentDate = substr((string) $payment->paid_at, 0, 10);
-                if ($selectedDateStr === null || $paymentDate === $selectedDateStr) {
-                    $paymentHistory[] = (object) [
-                        'id' => $payment->id, 'invoice_id' => $invoice->id,
-                        'invoice_number' => $invoice->invoice_number,
-                        'customer_name' => $invoice->customer_name,
-                        'paid_at' => $payment->paid_at, 'method' => $payment->method,
-                        'reference' => $payment->reference,
-                        'amount_lkr' => $amountCents / 100,
-                        'previous_balance' => $previousCents / 100,
-                        'remaining_balance' => max(0, $totalCents - $paidCents) / 100,
-                        'payment_status' => $paidCents >= $totalCents ? 'Paid' : 'Partially Paid',
-                    ];
-                    $receiptsCents += $amountCents;
-                }
-            }
-            $invoice->book_items = $itemsByInvoice->get($invoice->id, collect());
-            $lastPayment = $paymentsByInvoice->get($invoice->id, collect())->last();
-            $invoice->last_payment_date = $lastPayment ? substr((string) $lastPayment->paid_at, 0, 10) : null;
-            $invoice->paid_amount = $paidCents / 100;
-            $invoice->balance = max(0, $totalCents - $paidCents) / 100;
-            $invoice->sale_date = substr((string) ($invoice->issued_at ?: $invoice->created_at), 0, 10);
-            if ($selectedDateStr === null || $invoice->sale_date === $selectedDateStr) {
-                $dailySales[] = $invoice;
-                $salesCents += $totalCents;
-            }
-            if ($invoice->balance > 0) {
-                $outstandingDues[] = $invoice;
-                $totalDueCents += max(0, $totalCents - $paidCents);
+        $sales = $this->customerCreditQuery(false);
+        $start = $selectedDateStr ? \App\Services\CcsBusinessDate::start($selectedDateStr) : null;
+        $from = $start ? \App\Services\CcsBusinessDate::utc($start) : null;
+        $until = $start ? \App\Services\CcsBusinessDate::utc($start->addDay()) : null;
+        $balances = DB::table('payments')->select('invoice_id')
+            ->selectRaw('SUM(ROUND(amount_lkr * 100)) AS paid_cents, MAX(paid_at) AS last_paid_at')
+            ->groupBy('invoice_id');
+        $sales->leftJoinSub($balances, 'balance', 'balance.invoice_id', '=', 'i.id')
+            ->addSelect('balance.last_paid_at')
+            ->selectRaw('COALESCE(balance.paid_cents, 0) AS paid_cents')
+            ->selectRaw('ROUND(i.total_lkr * 100) - COALESCE(balance.paid_cents, 0) AS balance_cents')
+            ->orderByDesc('i.created_at')->orderByDesc('i.id');
+        $outstandingDues = (clone $sales)->whereRaw('ROUND(i.total_lkr * 100) > COALESCE(balance.paid_cents, 0)')->get();
+        $periodSales = (clone $sales)->when($start, fn ($q) => $q
+            ->whereRaw('COALESCE(i.issued_at, i.created_at) >= ?', [$from])
+            ->whereRaw('COALESCE(i.issued_at, i.created_at) < ?', [$until]));
+        $dailySales = $periodSales->get();
+        $itemsByInvoice = DB::table('invoice_items')
+            ->whereIn('invoice_id', (clone $periodSales)->reorder()->select('i.id'))
+            ->orderBy('id')->get()->groupBy('invoice_id');
+
+        foreach ([$dailySales, $outstandingDues] as $records) {
+            foreach ($records as $invoice) {
+                $invoice->book_items = $itemsByInvoice->get($invoice->id, collect());
+                $invoice->last_payment_date = $invoice->last_paid_at
+                    ? \App\Services\CcsBusinessDate::local($invoice->last_paid_at)->toDateString() : null;
+                $invoice->paid_amount = $invoice->paid_cents / 100;
+                $invoice->balance = max(0, $invoice->balance_cents) / 100;
+                $invoice->sale_date = \App\Services\CcsBusinessDate::local($invoice->issued_at ?: $invoice->created_at)->toDateString();
             }
         }
-        usort($paymentHistory, fn ($a, $b) => strcmp($b->paid_at, $a->paid_at) ?: ($b->id <=> $a->id));
+
+        $ledger = DB::table('payments as p')->join('invoices as i', 'i.id', '=', 'p.invoice_id')
+            ->join('repair_jobs as j', 'j.id', '=', 'i.repair_job_id')
+            ->join('vehicles as v', 'v.id', '=', 'j.vehicle_id')
+            ->join('customers as c', 'c.id', '=', 'v.customer_id')
+            ->select('p.*', 'i.invoice_number', 'i.total_lkr', 'i.status as invoice_status', 'c.name as customer_name')
+            ->selectRaw('SUM(ROUND(p.amount_lkr * 100)) OVER (PARTITION BY p.invoice_id ORDER BY p.paid_at, p.id) AS running_cents');
+        $paymentHistory = DB::query()->fromSub($ledger, 'ledger')
+            ->when($start, fn ($q) => $q->where('paid_at', '>=', $from)->where('paid_at', '<', $until))
+            ->orderByDesc('paid_at')->orderByDesc('id')->get();
+        foreach ($paymentHistory as $payment) {
+            $amount = (int)round((float)$payment->amount_lkr * 100);
+            $total = (int)round((float)$payment->total_lkr * 100);
+            $payment->paid_at = \App\Services\CcsBusinessDate::local($payment->paid_at)->toDateTimeString();
+            $payment->previous_balance = max(0, $total - $payment->running_cents + $amount) / 100;
+            $payment->remaining_balance = max(0, $total - $payment->running_cents) / 100;
+            $payment->payment_status = $amount < 0 ? __('Refund / reversal')
+                : ($payment->invoice_status === 'void' ? __('Invoice voided')
+                    : ($payment->remaining_balance > 0 ? __('Partially Paid') : __('Paid')));
+        }
+        $salesCents = $dailySales->sum(fn ($invoice) => (int)round((float)$invoice->total_lkr * 100));
+        $totalDueCents = $outstandingDues->sum('balance_cents');
+        $receiptsCents = $paymentHistory->sum(fn ($payment) => (int)round((float)$payment->amount_lkr * 100));
         return view('ccs.purchases', [
             'selectedDateStr' => $selectedDateStr, 'dateLabel' => $dateLabel,
             'dailySales' => $dailySales, 'outstandingDues' => $outstandingDues,

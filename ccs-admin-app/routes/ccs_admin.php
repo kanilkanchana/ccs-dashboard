@@ -61,6 +61,9 @@ Route::prefix('ccs')->name('ccs.')->middleware(['auth', \App\Http\Middleware\Ccs
     Route::get('/customers/{id}/serial-records',[\App\Http\Controllers\CcsCustomerSerialRecordsController::class,'index'])->whereNumber('id')->name('customers.serial-records');
     Route::get('/customers/{id}', [CcsAdminController::class, 'customerShow'])->whereNumber('id')->name('customers.show');
     Route::put('/customers/{id}', [CcsAdminController::class, 'updateCustomer'])->whereNumber('id')->name('customers.update');
+    // CCS R81: staff-only credential administration; the controller also checks role and current password.
+    Route::get('/customers/{id}/access-passwords',[\App\Http\Controllers\CcsStaffCustomerAccessR81Controller::class,'form'])->whereNumber('id')->middleware('throttle:30,1')->name('customers.r81-access');
+    Route::post('/customers/{id}/access-passwords',[\App\Http\Controllers\CcsStaffCustomerAccessR81Controller::class,'save'])->whereNumber('id')->middleware('throttle:6,1,ccs-r81-access')->name('customers.r81-access.save');
     Route::get('/vehicles', [\App\Http\Controllers\CcsDirectoryController::class, 'vehicles'])->name('vehicles.index');
     Route::post('/vehicles', [CcsAdminController::class, 'saveVehicle'])->name('vehicles.save');
     
@@ -87,6 +90,9 @@ Route::prefix('ccs')->name('ccs.')->middleware(['auth', \App\Http\Middleware\Ccs
     Route::post('/stock/{id}/units/{unitId}/remove',[\App\Http\Controllers\CcsStockController::class,'removeUnit'])->whereNumber(['id','unitId'])->name('stock.unit-remove');
     Route::post('/stock/{id}/update', [\App\Http\Controllers\CcsStockController::class, 'update'])->whereNumber('id')->name('stock.update');
     Route::post('/stock/{id}/receive', [\App\Http\Controllers\CcsStockController::class, 'receive'])->whereNumber('id')->name('stock.receive');
+    // CCS_R68_STOCK_ROUTES
+    Route::get('/stock/{id}/restock', [\App\Http\Controllers\CcsStockR68Controller::class, 'restock'])->whereNumber('id')->name('stock.restock');
+    Route::get('/stock/movements', [\App\Http\Controllers\CcsStockR68Controller::class, 'movements'])->name('stock.movements');
     Route::post('/invoices/{id}/cancel-stock-draft', [\App\Http\Controllers\CcsStockController::class, 'cancelDraft'])->whereNumber('id')->name('stock.cancel-draft');
 
     // POS & Invoices

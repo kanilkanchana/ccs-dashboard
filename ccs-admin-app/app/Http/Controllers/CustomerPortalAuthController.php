@@ -1,4 +1,5 @@
 <?php
+// CCS_R77_SCOPED_PORTAL
 namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -24,7 +25,7 @@ class CustomerPortalAuthController extends Controller
         return redirect()->route('customer.home');
     }
     public function logout(Request $request){
-        Auth::guard('customer_portal')->logout();$request->session()->forget('customer_portal_version');
+        Auth::guard('customer_portal')->logout();$request->session()->forget(['customer_portal_version',\App\Services\CcsCustomerLoginScopeR77::KEY]);
         $request->session()->migrate(true);$request->session()->regenerateToken();
         if($request->expectsJson())return response()->json(['message'=>'Signed out.'])->header('Cache-Control','no-store, private');
         return redirect()->route('customer.login');

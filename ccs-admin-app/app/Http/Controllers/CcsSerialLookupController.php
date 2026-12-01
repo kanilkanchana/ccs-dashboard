@@ -1,4 +1,5 @@
 <?php
+// CCS_R77_SCOPED_PORTAL
 namespace App\Http\Controllers;
 use App\Services\CcsSerialLookupService;
 use Illuminate\Http\Request;
@@ -16,7 +17,7 @@ class CcsSerialLookupController extends Controller
     {
         $data=$this->input($request);
         $customerId=(int)$request->attributes->get('portal_account')->customer_id;
-        return response()->json($lookup->lookup($customerId,$data['serial_number'],(int)($data['page']??1)))->header('Cache-Control','no-store, private');
+        return response()->json($lookup->lookup($customerId,$data['serial_number'],(int)($data['page']??1),\App\Services\CcsCustomerLoginScopeR77::vehicle($request)))->header('Cache-Control','no-store, private');
     }
     public function preview(Request $request,CcsSerialLookupService $lookup)
     {

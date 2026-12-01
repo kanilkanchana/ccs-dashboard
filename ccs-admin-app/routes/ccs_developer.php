@@ -39,3 +39,5 @@ Route::middleware(\App\Http\Middleware\CcsDeveloperAccess::class)->group(functio
     Route::get('/developer/performance/sample', [\App\Http\Controllers\CcsHostingPerformanceController::class, 'sample'])
         ->middleware('throttle:12,1,developer-performance')->name('developer.performance.sample');
 });
+
+require __DIR__.'/ccs_r57_developer.php';

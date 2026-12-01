@@ -11,9 +11,25 @@ class CcsBillingController extends Controller
         $data=$request->validate(['reference'=>['nullable','string','max:100'],'confirmation'=>['required','accepted'],'amount_received'=>['nullable','numeric','min:0','decimal:0,2','max:9999999999.99'],'method'=>['required','in:cash,bank_transfer,card,other'],'request_token'=>['required','uuid']]);
         $result=DB::transaction(function()use($id,$request,$data){
             $invoice=DB::table('invoices')->where('id',$id)->lockForUpdate()->first();abort_unless($invoice,404);
-            if($invoice->status!=='draft'){
-                if(DB::table('payments')->where('invoice_id',$id)->where('request_token',$data['request_token'])->exists())return ['duplicate'=>true,'change_cents'=>0];
+            $billing = app(CcsPaymentService::class);
+            $given = \App\Services\CcsInvoiceCorrectionMath::cents($data['amount_received'] ?? 0);
+            $fingerprint = hash('sha256', json_encode([$given, $data['method'], $data['reference'] ?? null], JSON_THROW_ON_ERROR));
+            if ($invoice->status !== 'draft') {
+                if ($invoice->finalization_request_token === $data['request_token']) {
+                    if (!hash_equals((string)$invoice->finalization_fingerprint, $fingerprint)) {
+                        throw ValidationException::withMessages(['confirmation' => 'Finalization details differ from the original request.']);
+                    }
+                    return $billing->replay($id, $given, $data['method'], $data['reference'] ?? null, $data['request_token'])
+                        ?? ['duplicate' => true, 'change_cents' => 0];
+                }
+                if (!$invoice->finalization_request_token && $prior = $billing->replay($id, $given, $data['method'], $data['reference'] ?? null, $data['request_token'])) {
+                    return $prior;
+                }
                 throw ValidationException::withMessages(['confirmation'=>'Invoice already finalized. Use Record Payment for another payment.']);
+            }
+            if (DB::table('invoices')->where('finalization_request_token', $data['request_token'])->exists()
+                || DB::table('payments')->where('request_token', $data['request_token'])->exists()) {
+                throw ValidationException::withMessages(['confirmation' => 'This payment token is already in use. Reload the invoice.']);
             }
             app(\App\Services\CcsJobBillingGate::class)->check((int)$invoice->repair_job_id);
             app(\App\Services\CcsPartRequirements::class)->check((int)$invoice->repair_job_id,DB::table('invoice_items')->where('invoice_id',$id)->get());
@@ -25,8 +41,8 @@ class CcsBillingController extends Controller
                 try{app(\App\Services\CcsInvoiceContactR21::class)->approve($id,$channel,(string)$request->input('r21_'.$channel.'_contact',''),(int)$request->user()->id);}
                 catch(\Throwable $e){$request->session()->flash('r21_'.$channel,'Contact consent could not be saved. Check the contact and use the invoice Send button.');}
             }
-            DB::table('invoices')->where('id',$id)->update(['status'=>$total===0?'paid':'issued','issued_at'=>now(),'is_credit_sale'=>(bool)$invoice->is_credit_sale||(int)round((float)($data['amount_received']??0)*100)<$total,'updated_at'=>now()]);
-            app(CcsStockService::class)->finalize($id);
+            DB::table('invoices')->where('id',$id)->update(['status'=>$total===0?'paid':'issued','finalization_request_token'=>$data['request_token'],'finalization_fingerprint'=>$fingerprint,'issued_at'=>now(),'is_credit_sale'=>(bool)$invoice->is_credit_sale||(int)round((float)($data['amount_received']??0)*100)<$total,'updated_at'=>now()]);
+            app(CcsStockService::class)->finalize($id, (int)$request->user()->id);
             app(\App\Services\CcsStockWarrantyService::class)->issueInvoice($id,$request->user()->id);
             DB::table('audit_logs')->insert(['user_id'=>$request->user()->id,'action'=>'invoice_issued','entity_type'=>'invoice','entity_id'=>$id,'metadata'=>json_encode(['invoice_number'=>$invoice->invoice_number]),'created_at'=>now(),'updated_at'=>now()]);
             $payment=['duplicate'=>false,'change_cents'=>0];
@@ -34,38 +50,11 @@ class CcsBillingController extends Controller
             if(!$payment['duplicate'])app(\App\Services\CcsPosCheckoutR20::class)->closeJob((int)$invoice->repair_job_id,$id,(int)$request->user()->id);
             return $payment;
         },3);
-        if (!$result['duplicate']) {
-            // The cron worker and explicit print action use the same unique delivery key.
-            // An email failure must never roll back a committed invoice/payment.
-            $deliver=function()use($request,$id){
-              try {
-                $config=app(\App\Services\CcsNotificationAutomation::class)->config('email');
-                if(!empty($config['enabled'])&&in_array('ccs_invoice',$config['kinds']??[],true)){
-                    $state=app(\App\Services\CcsInvoiceEmailR19::class)->send($id,'finalized');
-                    $request->session()->flash('r21_email',\App\Services\CcsInvoiceContactR21::message($state,'email'));
-                }
-            }catch(\Throwable $e){
-                \Illuminate\Support\Facades\Log::warning('CCS post-commit invoice email unavailable.',['invoice_id'=>$id,'type'=>get_class($e)]);
-                $request->session()->flash('r21_email','Invoice saved. Email status needs review; check the email panel.');
-              }
-              try {
-                $auto=app(\App\Services\CcsNotificationAutomation::class);$config=$auto->config('whatsapp');
-                if(!empty($config['enabled'])&&in_array('ccs_invoice',$config['kinds']??[],true)){
-                    $contact=app(\App\Services\CcsInvoiceContactR21::class)->state($id)['channels']['whatsapp'];
-                    // If cron already reported the template blocked, leave it to the next scheduler run.
-                    if($contact['allowed']&&!$contact['pending_template']){
-                        $state=$auto->invoiceWhatsApp($id,'finalized');
-                        $request->session()->flash('r21_whatsapp',\App\Services\CcsInvoiceContactR21::message($state,'whatsapp'));
-                    }
-                }
-              }catch(\Throwable $e){$request->session()->flash('r21_whatsapp','Invoice saved. WhatsApp status needs review.');}
-            };
-            // Human Rules middleware wraps this controller in an outer DB transaction.
-            // Register with Laravel so no external email can be sent before the outer commit.
-            if(DB::transactionLevel()>0)DB::afterCommit($deliver);else $deliver();
-        }
+        // R85: the committed invoice, payment and completed-job audit events are
+        // the durable notification queue. The scheduled automation sends after a
+        // short delay. Never call Gmail/YCloud or wait for delivery in checkout.
         $request->session()->forget('ccs_pos_payment.'.$id);
-        return redirect()->route('ccs.invoices.show',$id)->with('success',$result['duplicate']?'Payment already recorded.':'Invoice finalized. Payments and remaining balance are shown below.')->with('payment_change_lkr',$result['change_cents']/100);
+        return redirect()->route('ccs.invoices.show',$id)->with('success',$result['duplicate']?'Payment already recorded.':'Invoice finalized. Payments and remaining balance are shown below. Enabled notifications will be processed separately.')->with('payment_change_lkr',$result['change_cents']/100);
     }
     public function completeSerials(Request $request,int $id){
         $data=$request->validate(['serials'=>['required','array','max:20'],'serials.*'=>['nullable','string','max:100']]);
@@ -87,7 +76,7 @@ class CcsBillingController extends Controller
     }
     public function payment(Request $request,int $id){
         $data=$request->validate(['amount_lkr'=>['required','numeric','gt:0','decimal:0,2','max:9999999999.99'],'method'=>['required','in:cash,bank_transfer,card,other'],'reference'=>['nullable','string','max:100'],'request_token'=>['required','uuid']]);
-        $result=DB::transaction(function()use($id,$request,$data){$invoice=DB::table('invoices')->where('id',$id)->lockForUpdate()->first();abort_unless($invoice,404);return app(CcsPaymentService::class)->record($invoice,(float)$data['amount_lkr'],$data['method'],$data['reference']??null,$data['request_token'],$request->user()->id);},3);
+        $result=DB::transaction(function()use($id,$request,$data){$invoice=DB::table('invoices')->where('id',$id)->lockForUpdate()->first();abort_unless($invoice,404);return app(CcsPaymentService::class)->record($invoice,(float)$data['amount_lkr'],$data['method'],$data['reference']??null,$data['request_token'],$request->user()->id,false);},3);
         return redirect()->route('ccs.invoices.show',$id)->with('success',$result['duplicate']?'Payment already recorded.':'Payment recorded.')->with('payment_change_lkr',$result['change_cents']/100);
     }
 }

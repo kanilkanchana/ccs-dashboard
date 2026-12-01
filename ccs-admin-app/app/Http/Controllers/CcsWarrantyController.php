@@ -216,7 +216,7 @@ class CcsWarrantyController extends Controller
             $w=DB::table('warranties')->where('id',$id)->lockForUpdate()->first();abort_unless($w,404);
             $rule=DB::table('warranty_rules')->where('id',$w->warranty_rule_id)->first();
             $terms=json_decode($w->terms_snapshot,true)??[];
-            if(!$rule||!$rule->approved_by_owner||!$rule->active||($terms['provisional']??true)!==false)throw ValidationException::withMessages(['confirmation'=>'Approve this warranty before recording free services.']);
+            if(!$rule||!$rule->approved_by_owner||($terms['provisional']??true)!==false||($terms['revoked']??false))throw ValidationException::withMessages(['confirmation'=>'Approve this warranty before recording free services.']);
             $original=DB::table('repair_jobs')->where('id',$w->repair_job_id)->whereNull('deleted_at')->first();abort_unless($original,404);
             $job=DB::table('repair_jobs as j')->join('vehicles as v','v.id','=','j.vehicle_id')->join('customers as c','c.id','=','v.customer_id')->where('j.id',$data['repair_job_id'])->where('j.vehicle_id',$original->vehicle_id)->whereNull('j.deleted_at')->whereNull('v.deleted_at')->whereNull('c.deleted_at')->first(['j.id']);
             if(!$job)throw ValidationException::withMessages(['repair_job_id'=>'Choose a service job for this same vehicle.']);

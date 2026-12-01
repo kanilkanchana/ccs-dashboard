@@ -88,6 +88,7 @@ class CcsWebsiteInboxController extends Controller {
   $panelRequest = $items->getCollection()->first(fn($item) => (string) $item->id === (string) $r->query('details')) ?? $items->first();
   $reviewHistory = $panelRequest ? $this->reviewHistory((int) $panelRequest->id)->limit(5)->get() : collect();
   $r45Sites=$this->r45SiteConfig();
+  if ($r->header('X-CCS-R64-Fragment') === '1') return response()->view('ccs.partials.r64-website-fragment', compact('items', 'counts', 'reviewHistory', 'scope', 'pendingCount', 'reviewedCount','r45Sites'))->header('X-CCS-Smart-Fragment','r64')->header('Cache-Control','no-store, private');
   return view('ccs.website-inbox', compact('items', 'counts', 'reviewHistory', 'scope', 'pendingCount', 'reviewedCount','r45Sites'));
  }
  public function show(Request $r,int $id){
@@ -199,19 +200,14 @@ class CcsWebsiteInboxController extends Controller {
     'confirmed_date'=>$d['confirmed_date'] ?? null,
     'confirmed_time'=>$d['confirmed_time'] ?? null,
    ]);
-   return [(object) array_replace((array) $item, $changes), $recipient, $canNotify?$email:null, $customerResult];
+   return [(object) array_replace((array) $item, $changes), $recipient, $canNotify?$email:null, $customerResult, (string)$item->status, (string)($item->confirmed_date??''), (string)($item->confirmed_time??'')];
   },3);
 
   $customerResult=$saved[3];
   $success=match($customerResult){'created'=>'Review saved. Customer added to the database.','matched'=>'Review saved. Existing customer linked.','linked'=>'Review saved. Customer record remains linked.',default=>'Review saved.'};
   $response = back()->with('success',$action === 'cancel_no_response' ? 'Request cancelled because the customer did not respond.' : $success);
-  if (!$notify) {
-   return $response;
-  }
-  [$booking, $recipient, $email] = $saved;
-  $result = $recipient !== '' || $email ? app(\App\Services\CcsWebsiteBookingConfirmation::class)->notify($booking, $recipient, $email) : ['messages'=>[$booking->contact_consent ? 'Saved, but no valid WhatsApp number or email is available for messaging.' : 'No message sent because the customer did not give contact consent.'],'whatsapp_url'=>null];
-
-  return $response->with('website_booking_result', ['request_id' => $id] + $result);
+  \App\Services\CcsR57Notifications::websiteStatus($saved[0],$saved[4],$action,$saved[5],$saved[6]);
+  return $response;
  }
  public function saveRequestCustomer(Request $r, int $id)
  {

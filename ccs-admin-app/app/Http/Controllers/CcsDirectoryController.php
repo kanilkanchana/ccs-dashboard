@@ -18,6 +18,7 @@ class CcsDirectoryController extends Controller
   $request->validate(['q'=>['nullable','string','max:150'],'customer_id'=>['nullable','integer','min:1'],'page'=>['nullable','integer','min:1','max:100000']]);$search=trim((string)$request->query('q',''));$selectedCustomer=(int)$request->query('customer_id',0);$query=$directory->vehicles();
   if($search!=='')$query->where(function($q)use($search){foreach(['v.registration_number','v.vehicle_code','v.make','v.model','c.name','c.phone','c.customer_code'] as $i=>$field){if($i===0)$q->where($field,'like','%'.$search.'%');else $q->orWhere($field,'like','%'.$search.'%');}});
   if($selectedCustomer)$query->where('c.id',$selectedCustomer);$vehicles=$query->orderByDesc('v.id')->paginate(20)->withQueryString();$customers=DB::table('customers')->where('is_system_walkin',false)->whereNull('deleted_at')->orderBy('name')->get(['id','name','phone','customer_code']);
+  if ($request->header('X-CCS-R64-Fragment') === '1') return response()->view('ccs.partials.r64-vehicle-fragment',compact('vehicles','customers','search','selectedCustomer'))->header('X-CCS-Smart-Fragment','r64')->header('Cache-Control','no-store, private');
   return view('ccs.vehicles',compact('vehicles','customers','search','selectedCustomer'));
  }
 }
