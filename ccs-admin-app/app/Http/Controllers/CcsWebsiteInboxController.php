@@ -134,6 +134,13 @@ class CcsWebsiteInboxController extends Controller {
   return $query->get(['id','name','phone','whatsapp','customer_code'])->filter(fn($customer)=>
    in_array($this->reviewPhone($customer->phone),$contacts,true)||in_array($this->reviewPhone($customer->whatsapp),$contacts,true))->values();
  }
+ private function r87NewCustomerEmail(Request $r,object $item): ?string {
+  $raw=$r->input('customer_email',$r->input('booking_email',$item->email??null));
+  \Illuminate\Support\Facades\Validator::make(['customer_email'=>$raw],['customer_email'=>'nullable|string|max:254'])->validate();
+  $email=\App\Services\CcsVerifiedEmail::normalize($raw);
+  \Illuminate\Support\Facades\Validator::make(['customer_email'=>$email?:null],['customer_email'=>\App\Services\CcsFeaturesR87::emailRule()])->validate();
+  return $email?:null;
+ }
  private function reviewedCustomerId(Request $r,object $item,array $data): array
  {
   if($item->customer_id){
@@ -152,7 +159,7 @@ class CcsWebsiteInboxController extends Controller {
   }
   if($matches->count()===1&&$this->reviewName($matches->first()->name)===$this->reviewName($name))return [(int)$matches->first()->id,'matched'];
   if($matches->isNotEmpty())throw ValidationException::withMessages(['review_customer'=>'A customer already uses one of these contact numbers. Verify and choose the correct customer to avoid duplicates.']);
-  $customerId=DB::table('customers')->insertGetId(['customer_code'=>'PENDING-'.Str::uuid(),'name'=>$name,'phone'=>$phone,'whatsapp'=>$wa?:null,'created_at'=>now(),'updated_at'=>now()]);
+  $customerId=DB::table('customers')->insertGetId(['customer_code'=>'PENDING-'.Str::uuid(),'name'=>$name,'phone'=>$phone,'whatsapp'=>$wa?:null,'email'=>$this->r87NewCustomerEmail($r,$item),'created_at'=>now(),'updated_at'=>now()]);
   DB::table('customers')->where('id',$customerId)->update(['customer_code'=>sprintf('CCS-C%06d',$customerId)]);
   app(CcsAdministration::class)->audit($r->user('web')->id,'customer_registered','customer',$customerId,['source'=>'website_review','request_id'=>$item->id]);
   return [(int)$customerId,'created'];
@@ -246,7 +253,7 @@ class CcsWebsiteInboxController extends Controller {
 
         $customerId = DB::table('customers')->insertGetId([
             'customer_code'=>'PENDING-'.Str::uuid(), 'name'=>$name, 'phone'=>$phone,
-            'whatsapp'=>$whatsapp ?: null, 'created_at'=>now(), 'updated_at'=>now(),
+            'whatsapp'=>$whatsapp ?: null, 'email'=>$this->r87NewCustomerEmail($r,$item), 'created_at'=>now(), 'updated_at'=>now(),
         ]);
         DB::table('customers')->where('id', $customerId)->update(['customer_code'=>sprintf('CCS-C%06d', $customerId)]);
         $updated = DB::table('ccs_website_requests')->where('id', $id)->where('version', $item->version)
@@ -277,7 +284,7 @@ class CcsWebsiteInboxController extends Controller {
     $phone=app(CcsWebsiteIntake::class)->phone($d['phone']);if(!preg_match('/^[1-9][0-9]{7,14}$/D',$phone))throw ValidationException::withMessages(['phone'=>'Enter a valid customer phone number.']);
     $matches=DB::table('customers')->whereNull('deleted_at')->get(['id','phone','whatsapp'])->contains(fn($c)=>app(CcsWebsiteIntake::class)->phone((string)$c->phone)===$phone||app(CcsWebsiteIntake::class)->phone((string)$c->whatsapp)===$phone);
     if($matches)throw ValidationException::withMessages(['customer_id'=>'A customer with this phone number already exists. Select that customer.']);
-    $customerId=DB::table('customers')->insertGetId(['name'=>trim($d['customer_name']),'phone'=>$phone,'customer_code'=>'PENDING-'.Str::uuid(),'created_at'=>now(),'updated_at'=>now()]);DB::table('customers')->where('id',$customerId)->update(['customer_code'=>sprintf('CCS-C%06d',$customerId)]);
+    $customerId=DB::table('customers')->insertGetId(['name'=>trim($d['customer_name']),'phone'=>$phone,'email'=>$this->r87NewCustomerEmail($r,$item),'customer_code'=>'PENDING-'.Str::uuid(),'created_at'=>now(),'updated_at'=>now()]);DB::table('customers')->where('id',$customerId)->update(['customer_code'=>sprintf('CCS-C%06d',$customerId)]);
     app(CcsAdministration::class)->audit($r->user('web')->id,'customer_registered','customer',$customerId,['source'=>'website_review']);
    }
    $vehicleId=DB::table('vehicles')->insertGetId(['customer_id'=>$customerId,'registration_number'=>$plate,'make'=>trim($d['make']),'model'=>trim($d['model']),'manufacture_year'=>$d['manufacture_year']??null,'chassis_number'=>$d['chassis_number']??null,'colour'=>$d['colour']??null,'vehicle_code'=>'PENDING-'.Str::uuid(),'created_at'=>now(),'updated_at'=>now()]);DB::table('vehicles')->where('id',$vehicleId)->update(['vehicle_code'=>sprintf('CCS-V%06d',$vehicleId)]);
@@ -328,7 +335,7 @@ class CcsWebsiteInboxController extends Controller {
         throw \Illuminate\Validation\ValidationException::withMessages(['whatsapp'=>'Enter a valid optional WhatsApp number.']);
        }
       }
-      $customerId=DB::table('customers')->insertGetId(['name'=>trim($d['customer_name']),'phone'=>$phone,'whatsapp'=>$whatsapp,'customer_code'=>'PENDING-'.Str::uuid(),'created_at'=>now(),'updated_at'=>now()]);DB::table('customers')->where('id',$customerId)->update(['customer_code'=>sprintf('CCS-C%06d',$customerId)]);
+      $customerId=DB::table('customers')->insertGetId(['name'=>trim($d['customer_name']),'phone'=>$phone,'whatsapp'=>$whatsapp,'email'=>$this->r87NewCustomerEmail($r,$item),'customer_code'=>'PENDING-'.Str::uuid(),'created_at'=>now(),'updated_at'=>now()]);DB::table('customers')->where('id',$customerId)->update(['customer_code'=>sprintf('CCS-C%06d',$customerId)]);
       app(CcsAdministration::class)->audit($r->user('web')->id,'customer_registered','customer',$customerId,['source'=>'website_review']);
      }
      $vehicleId=DB::table('vehicles')->insertGetId(['customer_id'=>$customerId,'registration_number'=>$plate,'make'=>$d['make'],'model'=>mb_strtoupper(trim($d['model']), 'UTF-8'),'manufacture_year'=>$d['manufacture_year']??null,'vehicle_code'=>'PENDING-'.Str::uuid(),'created_at'=>now(),'updated_at'=>now()]);DB::table('vehicles')->where('id',$vehicleId)->update(['vehicle_code'=>sprintf('CCS-V%06d',$vehicleId)]);

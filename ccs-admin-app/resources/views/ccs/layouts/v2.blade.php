@@ -358,7 +358,7 @@ window.addEventListener('storage',e=>{if(e.key===key){saved=load();apply(saved);
 #ccsPageContent #r45Appearance .r51-range-ends{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:12px;line-height:1.2;}
 }
 </style>
-    <link id="ccs-r52-favicon" rel="icon" type="image/png" href="{{ asset('ccs-ui/ccs-logo-premium.png') }}?v=r52">
+    
     @include('ccs.partials.r56-neutral-grid')
 
 @include('ccs.partials.r62-connectivity')
@@ -366,6 +366,11 @@ window.addEventListener('storage',e=>{if(e.key===key){saved=load();apply(saved);
 @include('ccs.partials.r64-smart-sync')
 
 @include('ccs.partials.r65-settings-style')
+<!-- CCS_R101_ICON BEGIN -->
+<link rel="icon" href="/favicon.ico" type="image/x-icon" sizes="any">
+<link id="ccs-r52-favicon" rel="icon" href="/ccs-favicon.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+<!-- CCS_R101_ICON END -->
 </head>
 <body data-ccs-page="{{ request()->route()?->getName() }}" class="ccs-v2-live @yield('body-class') {{ $ccsTouch?'ccs-touch-mode':'' }}">
 <div class="layout">

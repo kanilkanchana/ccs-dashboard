@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#090a08"><title>Customer Login | CCS Solutions</title><link rel="icon" href="https://ccssolutions.lk/assets/favicon.svg">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#090a08"><title>Customer Login | CCS Solutions</title>
 <!-- CCS_R71_LOGIN_RESTORE -->
 <!-- CCS_R72_COMPACT_SLIDES -->
 <link rel="stylesheet" href="https://ccssolutions.lk/assets/fonts.css">
@@ -59,7 +59,12 @@ html[lang=si] .panel .step,html[lang=si] .brandline span{letter-spacing:0;line-h
 html[lang=si] .r79-channel-button{font-size:12px}
 .visual{min-width:0;max-width:100%;width:100%}.shell{min-width:0}.r79-guide-row>div{min-width:0;overflow-wrap:anywhere}
 @media(max-width:420px){.brandline .r79-language a{min-height:38px;min-width:38px}.r79-guide{padding:10px}.panel .r79-channel-button{min-height:48px}.r79-guide-row{font-size:11px}}
-</style></head><body><main class="shell"><div class="left"><section class="panel" aria-label="Customer access"><div class="brandline"><a href="https://ccssolutions.lk/" aria-label="CCS Solutions home"><img src="https://ccssolutions.lk/assets/ccs-logo.png" alt="CCS Solutions"></a><div class="r79-brand-meta"><span>CUSTOMER ACCESS</span><nav class="r79-language" data-r79-keep aria-label="Language"><a href="?lang=en" data-r79-lang="en" lang="en" aria-current="page">EN</a><a href="?lang=si" data-r79-lang="si" lang="si" title="සිංහල">සිං</a></nav></div></div><nav class="r78-tabs" aria-label="Customer access"><a href="{{ route('customer.login') }}" @if(!in_array($stage,['registration','registration-sent'],true)) aria-current="page" @endif>Log in</a><a href="{{ route('customer.login',['step'=>'register']) }}" @if(in_array($stage,['registration','registration-sent'],true)) aria-current="page" @endif>Registration</a></nav>
+</style><!-- CCS_R101_ICON BEGIN -->
+<link rel="icon" href="/favicon.ico" type="image/x-icon" sizes="any">
+<link rel="icon" href="/ccs-favicon.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+<!-- CCS_R101_ICON END -->
+</head><body><main class="shell"><div class="left"><section class="panel" aria-label="Customer access"><div class="brandline"><a href="https://ccssolutions.lk/" aria-label="CCS Solutions home"><img src="https://ccssolutions.lk/assets/ccs-logo.png" alt="CCS Solutions"></a><div class="r79-brand-meta"><span>CUSTOMER ACCESS</span><nav class="r79-language" data-r79-keep aria-label="Language"><a href="?lang=en" data-r79-lang="en" lang="en" aria-current="page">EN</a><a href="?lang=si" data-r79-lang="si" lang="si" title="සිංහල">සිං</a></nav></div></div><nav class="r78-tabs" aria-label="Customer access"><a href="{{ route('customer.login') }}" @if(!in_array($stage,['registration','registration-sent'],true)) aria-current="page" @endif>Log in</a><a href="{{ route('customer.login',['step'=>'register']) }}" @if(in_array($stage,['registration','registration-sent'],true)) aria-current="page" @endif>Registration</a></nav>
 
 @if(session('r57_status'))<div class="alert" role="status">{{ session('r57_status') }}</div>@endif
 @if($errors->any())<div class="alert" role="alert">@foreach($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif

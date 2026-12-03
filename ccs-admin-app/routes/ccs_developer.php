@@ -5,6 +5,12 @@ Route::prefix('developer')->name('developer.')->middleware(\App\Http\Middleware\
  Route::get('/login',[CcsDeveloperController::class,'loginForm'])->name('login');
  Route::post('/login',[CcsDeveloperController::class,'login'])->middleware('throttle:5,1,developer-login')->name('login.submit');
  Route::middleware(\App\Http\Middleware\CcsDeveloperAccess::class)->group(function(){
+  Route::get('/features',[\App\Http\Controllers\CcsFeaturesR87Controller::class,'index'])->name('r87-features');
+  Route::post('/features',[\App\Http\Controllers\CcsFeaturesR87Controller::class,'save'])->middleware('throttle:3,1,developer-features')->name('r87-features.save');
+  Route::get('/database/customer/{id}/delete-preview',[\App\Http\Controllers\CcsDatabaseR87Controller::class,'customer'])->whereNumber('id')->middleware('throttle:10,1,developer-customer-preview')->name('r87-customer.preview');
+  Route::post('/database/customer/{id}/delete',[\App\Http\Controllers\CcsDatabaseR87Controller::class,'deleteCustomer'])->whereNumber('id')->middleware('throttle:3,1,developer-customer-delete')->name('r87-customer.delete');
+  Route::get('/database/column/delete-preview',[\App\Http\Controllers\CcsDatabaseR87Controller::class,'columnPreview'])->middleware('throttle:10,1,developer-column-preview')->name('r87-column.preview');
+  Route::post('/database/column/delete',[\App\Http\Controllers\CcsDatabaseR87Controller::class,'dropColumn'])->middleware('throttle:3,1,developer-column-delete')->name('r87-column.drop');
   Route::get('/master-cleanup', [\App\Http\Controllers\CcsMasterCleanupController::class, 'index'])->name('master-cleanup');
   Route::post('/master-cleanup/preview', [\App\Http\Controllers\CcsMasterCleanupController::class, 'preview'])->middleware('throttle:8,1,master-cleanup-preview')->name('master-cleanup.preview');
   Route::post('/master-cleanup/apply', [\App\Http\Controllers\CcsMasterCleanupController::class, 'apply'])->middleware('throttle:3,1,master-cleanup-apply')->name('master-cleanup.apply');
@@ -41,3 +47,4 @@ Route::middleware(\App\Http\Middleware\CcsDeveloperAccess::class)->group(functio
 });
 
 require __DIR__.'/ccs_r57_developer.php';
+require __DIR__.'/ccs_r89.php';

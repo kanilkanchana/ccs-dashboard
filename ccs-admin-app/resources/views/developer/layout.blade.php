@@ -22,14 +22,22 @@ textarea{min-height:400px;resize:vertical;font-family:ui-monospace,monospace}.de
     @include('ccs.partials.r56-neutral-grid')
 
 @include('ccs.partials.r62-connectivity')
+@include('developer.partials.r90-theme')
+<!-- CCS_R101_ICON BEGIN -->
+<link rel="icon" href="/favicon.ico" type="image/x-icon" sizes="any">
+<link rel="icon" href="/ccs-favicon.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+<!-- CCS_R101_ICON END -->
 </head><body>
 @if(\Illuminate\Support\Facades\View::hasSection('login'))
 @yield('login')
 @else
 <div class="dev-shell"><aside class="dev-side"><strong>CCS Developer</strong><a href="{{ route('developer.home') }}">{{ __('Maintenance') }}</a><nav><!-- CCS_WEBSITE_DEV_NAV -->
+<a href="{{ route('developer.r87-features') }}" @if(request()->routeIs('developer.r87-features*')) aria-current="page" @endif>Features On / Off</a>
 <!-- CCS_R57_AUTH_NAV -->@if(\Illuminate\Support\Facades\Route::has('developer.r57-auth'))<a href="{{ route('developer.r57-auth') }}">Customer Authentication</a>@endif
 @if(\Illuminate\Support\Facades\Route::has('developer.website.index'))<a href="{{ route('developer.website.index') }}">Website Controls</a>@endif<!-- CCS_CARE_V3_DEV -->@if(\Illuminate\Support\Facades\Route::has('developer.messaging.index'))<a href="{{ route('developer.messaging.index') }}">Messaging Controls</a>@endif<a href="{{ route('developer.test-data') }}">Test Data Import</a><a href="{{ route('developer.calendar') }}">Calendar & Backups</a>
 <a href="{{ route('developer.database') }}">Database Explorer</a>
+<a href="{{ route('developer.r89-passkeys.index') }}" @if(request()->routeIs('developer.r89-passkeys.*')) aria-current="page" @endif>Device Sign-in</a>
 
 <a href="{{ route('developer.purge') }}">Selective Data Purge</a>
 @if(($developer->can_manage_accounts ?? false))<a href="{{ route('developer.team') }}">Developer Team</a>@endif<a href="{{ route('developer.performance') }}">Hostinger Performance</a>
@@ -37,6 +45,7 @@ textarea{min-height:400px;resize:vertical;font-family:ui-monospace,monospace}.de
 <a href="{{ route('developer.master-cleanup') }}">Master Data Cleanup</a>
 @endif
 </nav><span class="dev-muted">{{ $developer->name ?? '' }}</span>@if(auth('ccs_developer')->check())<form method="POST" action="{{ route('developer.logout') }}">@csrf<button class="dev-secondary">{{ __('Sign Out') }}</button></form>@endif</aside><main class="dev-main">
+@include('developer.partials.r90-topbar')
 @if(session('success'))<div class="dev-notice dev-success">{{ session('success') }}</div>@endif
 @if($errors->any())<div class="dev-notice" role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 @yield('content')</main></div>

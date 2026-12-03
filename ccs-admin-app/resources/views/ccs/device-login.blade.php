@@ -54,6 +54,11 @@
         dl div{display:flex;justify-content:space-between;gap:12px;padding:9px 0}
         dl div+div{border-top:1px solid #304258}dd{margin:0;text-align:right;font-weight:650}
     </style>
+<!-- CCS_R101_ICON BEGIN -->
+<link rel="icon" href="/favicon.ico" type="image/x-icon" sizes="any">
+<link rel="icon" href="/ccs-favicon.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+<!-- CCS_R101_ICON END -->
 </head>
 <body>
     <main>

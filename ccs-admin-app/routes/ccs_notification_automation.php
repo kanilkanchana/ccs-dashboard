@@ -1,8 +1,15 @@
 <?php
 use Illuminate\Support\Facades\{Artisan,Schedule};
-Artisan::command('ccs:notification-automation {--send : Deliver enabled notifications}',function(){
+Artisan::command('ccs:notification-automation {--send : Deliver enabled notifications} {--timing-watch : Bounded five-second WhatsApp timing checks}',function(){
     try{
-        $result=app(\App\Services\CcsNotificationAutomation::class)->run((bool)$this->option('send'));
+        $auto=app(\App\Services\CcsNotificationAutomation::class);
+        if($this->option('timing-watch')){
+            if(!$this->option('send')){$this->error('Timing watch requires explicit --send. No messages sent.');return 1;}
+            $result=$auto->r98Watch();
+            $this->line(json_encode($result,JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES));
+            return !empty($result['errors'])?1:0;
+        }
+        $result=$auto->run((bool)$this->option('send'));
         $this->line(json_encode($result,JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES));
         $this->info($this->option('send')?'Notification run complete. Review uncertain deliveries before any retry.':'DRY RUN - no messages sent, no database records changed.');
         return 0;

@@ -9,6 +9,7 @@ class CcsBillingController extends Controller
 {
     public function issue(Request $request,int $id){
         $data=$request->validate(['reference'=>['nullable','string','max:100'],'confirmation'=>['required','accepted'],'amount_received'=>['nullable','numeric','min:0','decimal:0,2','max:9999999999.99'],'method'=>['required','in:cash,bank_transfer,card,other'],'request_token'=>['required','uuid']]);
+        $request->validate(['r88_whatsapp_auto'=>'sometimes|required|boolean']);
         $result=DB::transaction(function()use($id,$request,$data){
             $invoice=DB::table('invoices')->where('id',$id)->lockForUpdate()->first();abort_unless($invoice,404);
             $billing = app(CcsPaymentService::class);
@@ -35,6 +36,11 @@ class CcsBillingController extends Controller
             app(\App\Services\CcsPartRequirements::class)->check((int)$invoice->repair_job_id,DB::table('invoice_items')->where('invoice_id',$id)->get());
             $total=(int)round((float)$invoice->total_lkr*100);if($total<0)throw ValidationException::withMessages(['confirmation'=>'Invalid invoice total.']);
             $walkIn=DB::table('repair_jobs')->where('id',$invoice->repair_job_id)->value('is_system_walkin');
+            if(!$walkIn && ($given<$total || $invoice->is_credit_sale)){
+                $customer=DB::table('repair_jobs as j')->join('vehicles as v','v.id','=','j.vehicle_id')->join('customers as c','c.id','=','v.customer_id')->where('j.id',$invoice->repair_job_id)->whereNull('c.deleted_at')->first(['c.email','c.address']);
+                if(!$customer)throw ValidationException::withMessages(['confirmation'=>'The registered customer is unavailable.']);
+                \Illuminate\Support\Facades\Validator::make(['credit_email'=>$customer->email,'credit_address'=>$customer->address],['credit_email'=>\App\Services\CcsFeaturesR87::emailRule(),'credit_address'=>'required|string|max:500'],['credit_email.required'=>'Add a valid email in the customer profile before finalizing this credit invoice.','credit_address.required'=>'Add an address in the customer profile before finalizing this credit invoice.'])->validate();
+            }
             if($walkIn && (int)round((float)($data['amount_received']??0)*100)<$total)throw ValidationException::withMessages(['amount_received'=>__('Parts Sale must be paid in full.')]);
             foreach(['email','whatsapp'] as $channel){
                 if(!$request->boolean('r21_'.$channel.'_consent'))continue;
@@ -44,7 +50,7 @@ class CcsBillingController extends Controller
             DB::table('invoices')->where('id',$id)->update(['status'=>$total===0?'paid':'issued','finalization_request_token'=>$data['request_token'],'finalization_fingerprint'=>$fingerprint,'issued_at'=>now(),'is_credit_sale'=>(bool)$invoice->is_credit_sale||(int)round((float)($data['amount_received']??0)*100)<$total,'updated_at'=>now()]);
             app(CcsStockService::class)->finalize($id, (int)$request->user()->id);
             app(\App\Services\CcsStockWarrantyService::class)->issueInvoice($id,$request->user()->id);
-            DB::table('audit_logs')->insert(['user_id'=>$request->user()->id,'action'=>'invoice_issued','entity_type'=>'invoice','entity_id'=>$id,'metadata'=>json_encode(['invoice_number'=>$invoice->invoice_number]),'created_at'=>now(),'updated_at'=>now()]);
+            DB::table('audit_logs')->insert(['user_id'=>$request->user()->id,'action'=>'invoice_issued','entity_type'=>'invoice','entity_id'=>$id,'metadata'=>json_encode(['invoice_number'=>$invoice->invoice_number,'r88_whatsapp_auto'=>$request->boolean('r88_whatsapp_auto',true)],JSON_THROW_ON_ERROR),'created_at'=>now(),'updated_at'=>now()]);
             $payment=['duplicate'=>false,'change_cents'=>0];
             if((float)($data['amount_received']??0)>0)$payment=app(CcsPaymentService::class)->record(DB::table('invoices')->where('id',$id)->first(),(float)$data['amount_received'],$data['method'],$data['reference']??null,$data['request_token'],$request->user()->id);
             if(!$payment['duplicate'])app(\App\Services\CcsPosCheckoutR20::class)->closeJob((int)$invoice->repair_job_id,$id,(int)$request->user()->id);

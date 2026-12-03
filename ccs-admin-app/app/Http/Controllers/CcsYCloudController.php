@@ -93,6 +93,7 @@ final class CcsYCloudController extends Controller
         try{
             $receipt=$send('ccs-'.substr(hash('sha256',$event),0,40));
             $v['state']='submitted';$v['message_id']=$receipt['id'];$v['provider_status']=$receipt['status'];$v['error_code']=$receipt['error_code']??null;
+            CcsNotificationAutomation::r98StampReceipt($v,true);
             $this->write($key,$v);
         }catch(\Throwable $e){
             $v['state']='review';$v['error_summary']=$this->safeError($e);$this->write($key,$v);
@@ -112,7 +113,16 @@ final class CcsYCloudController extends Controller
             if(!isset($p['message'])||!hash_equals($s['fingerprint'],$this->fingerprint($p)))throw new RuntimeException('Record, recipient or template changed. Preview again before sending.');
             if(!RateLimiter::attempt('ccs-ycloud-send:'.$r->user('web')->id,5,static fn()=>true,60))throw new RuntimeException('Send limit reached. Try later after reviewing the previous attempts.');
             $v=['kind'=>$p['kind'],'reference'=>$p['reference'],'customer_id'=>$p['customer_id'],'user_id'=>(int)$r->user('web')->id,'recipient_last4'=>substr($p['to'],-4),'consent_confirmed'=>true];
-            $msg=$this->submit($p['event'],$v,fn($externalId)=>app(CcsYCloud::class)->sendTemplate($p['kind'],$p['to'],$p['values'],$externalId,$p['template']));
+            $auto=app(CcsNotificationAutomation::class);
+            $msg=$auto->lock(function()use($p,$v,$auto){
+                if($p['kind']==='ccs_invoice'){
+                    $id=(int)DB::table('invoices')->where('invoice_number',$p['reference'])->value('id');
+                    if(!$auto->r86InvoiceReady($id))throw new RuntimeException('Invoice waiting for the configured WhatsApp delay and any required confirmed Completed message. Preview again when ready.');
+                }
+                if($auto->r86CompletionAlreadyAttempted($p))throw new RuntimeException('Completed message already attempted. Review delivery history.');
+                if($auditId=$auto->r86CompletionAuditId($p))$v['r86_completion_audit']=$auditId;
+                return $this->submit($p['event'],$v,fn($externalId)=>app(CcsYCloud::class)->sendTemplate($p['kind'],$p['to'],$p['values'],$externalId,$p['template']));
+            });
             return redirect()->route('ccs.settings.ycloud.index')->with('ycloud_success',$msg);
         }catch(\Throwable $e){return redirect()->route('ccs.settings.ycloud.index')->with('ycloud_error',$this->safeError($e));}
     }
@@ -131,10 +141,14 @@ final class CcsYCloudController extends Controller
     {
         $this->owner($r);$d=$this->validateData($r,['key'=>'required|string|regex:/^ycloud_send_v1:[a-f0-9]{64}$/']);
         try{
-            $raw=DB::table('ccs_system_settings')->where('key',$d['key'])->value('value');$v=json_decode((string)$raw,true);
-            if(!is_array($v)||empty($v['message_id']))throw new RuntimeException('No provider message ID. Check YCloud console for this attempt.');
-            $receipt=app(CcsYCloud::class)->messageStatus($v['message_id']);$v['provider_status']=$receipt['status'];$v['error_code']=$receipt['error_code']??null;$this->write($d['key'],$v);
-            return redirect()->route('ccs.settings.ycloud.index')->with($this->failedReceipt($receipt)?'ycloud_error':'ycloud_success',$this->receiptMessage($receipt));
+            return app(CcsNotificationAutomation::class)->lock(function()use($d){
+                $row=DB::table('ccs_system_settings')->where('key',$d['key'])->first(['value','updated_at']);$v=json_decode((string)($row->value??''),true);
+                if(!is_array($v)||empty($v['message_id']))throw new RuntimeException('No provider message ID. Check YCloud console for this attempt.');
+                $oldGood=CcsNotificationAutomation::r98GoodReceipt($v)?\Illuminate\Support\Carbon::parse($row->updated_at)->timestamp:null;
+                $receipt=app(CcsYCloud::class)->messageStatus($v['message_id']);$v['provider_status']=$receipt['status'];$v['error_code']=$receipt['error_code']??null;
+                CcsNotificationAutomation::r98StampReceipt($v,false,$oldGood);$this->write($d['key'],$v);
+                return redirect()->route('ccs.settings.ycloud.index')->with($this->failedReceipt($receipt)?'ycloud_error':'ycloud_success',$this->receiptMessage($receipt));
+            });
         }catch(\Throwable $e){return redirect()->route('ccs.settings.ycloud.index')->with('ycloud_error',$this->safeError($e));}
     }
 }

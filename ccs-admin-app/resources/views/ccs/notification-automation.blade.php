@@ -6,6 +6,37 @@
 <p class="muted auto-note">Check the saved Google authorization without sending mail. To verify actual delivery, send a test only to the configured sender inbox.</p>
 <div class="auto-buttons"><form method="POST" action="{{ route('ccs.settings.ycloud.gmail-check') }}" data-ccs-native-submit>@csrf<button class="btn secondary" type="submit">Check Gmail API</button></form><a href="{{ route('ccs.gmail.index') }}" class="btn secondary">Invoice email settings / reconnect</a></div>
 <form method="POST" action="{{ route('ccs.settings.ycloud.gmail-test') }}" class="wa-form" data-ccs-native-submit style="margin-top:14px">@csrf<label class="wa-consent"><input type="checkbox" name="confirm" value="1" required>Send one test email to the configured sender inbox.</label><button class="btn" type="submit" @disabled(!$gmailReady)>Send test email</button></form></section>
+{{-- R97: owner-only WhatsApp delays; separate from automation enablement. --}}
+@php($r97Timing = \App\Services\CcsNotificationAutomation::r97Timing())
+<style>
+.wa-r12 .r97-delay-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.wa-r12 .r97-delay-card{border:1px solid var(--t-border,var(--line,#3f3f46));border-radius:10px;padding:14px;min-width:0}.wa-r12 .r97-delay-card h3{font-size:15px;margin:0 0 6px}.wa-r12 .r97-time-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}.wa-r12 .r97-time-inputs input{width:100%;min-width:0;font-variant-numeric:tabular-nums}.wa-r12 .r97-saved{display:inline-block;border:1px solid var(--t-border,var(--line,#3f3f46));border-radius:999px;padding:4px 9px;font-size:12px}.wa-r12 .r97-error{color:#f97316;font-size:13px}.wa-r12 .r97-delay-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}@media(max-width:650px){.wa-r12 .r97-delay-grid{grid-template-columns:1fr}.wa-r12 .r97-delay-actions button{width:100%}}
+</style>
+<section class="wa-card" id="r97-whatsapp-timing">
+  <div class="auto-heading"><div><span class="auto-kicker">WHATSAPP AUTOMATION</span><h2>{{ __('Message delivery timing') }}</h2></div><span class="auto-pill">{{ __('Custom delay') }}</span></div>
+  <p class="muted auto-note">{{ __('Set the minimum wait for automatic WhatsApp messages. Job status and invoice records save immediately; email timing is unchanged.') }}</p>
+  <form method="POST" action="{{ route('ccs.settings.ycloud.automation') }}" data-ccs-native-submit class="wa-form">
+    @csrf
+    <input type="hidden" name="r97_action" value="save_timing">
+    <div class="r97-delay-grid">
+      @foreach(['status'=>['ccs_job_update','Job status message','After a committed job status change.'],'invoice'=>['ccs_invoice','Bill / invoice message','After invoice issue and, when required, confirmed Completed message.']] as $r97Field=>$r97Info)
+        @php($r97Value = $r97Timing[$r97Info[0]])
+        <div class="r97-delay-card">
+          <h3>{{ __($r97Info[1]) }}</h3><p class="muted auto-note">{{ __($r97Info[2]) }}</p>
+          <span class="r97-saved">{{ __('Saved') }}: {{ intdiv($r97Value,60) }}m {{ $r97Value%60 }}s</span>
+          <div class="r97-time-inputs">
+            <label>{{ __('Minutes') }}<input type="number" name="r97_{{ $r97Field }}_minutes" value="{{ old('r97_'.$r97Field.'_minutes',intdiv($r97Value,60)) }}" min="0" max="59" step="1" inputmode="numeric" required data-sinhala-input="false"></label>
+            <label>{{ __('Seconds') }}<input type="number" name="r97_{{ $r97Field }}_seconds" value="{{ old('r97_'.$r97Field.'_seconds',$r97Value%60) }}" min="0" max="59" step="1" inputmode="numeric" required data-sinhala-input="false"></label>
+          </div>
+          @foreach(['minutes','seconds'] as $r97Unit)
+            @error('r97_'.$r97Field.'_'.$r97Unit)<p class="r97-error" role="alert">{{ $message }}</p>@enderror
+          @endforeach
+        </div>
+      @endforeach
+    </div>
+    <p class="muted auto-note">{{ __('0m 0s means no extra delay, not an instant delivery guarantee. The existing one-minute scheduler, provider confirmation, consent, templates and send limits still apply. Settings also affect unsent eligible events; sent messages are never replayed. Manual status messages remain on demand; manual invoices retain the invoice timing and completion guard.') }}</p>
+    <div class="r97-delay-actions"><button class="btn" type="submit">{{ __('Save message timing') }}</button><span class="muted auto-note">{{ __('Automation switches and cursors are not changed.') }}</span></div>
+  </form>
+</section>
 <div class="wa-grid">@foreach(['whatsapp'=>'WhatsApp','email'=>'Email'] as $channel=>$channelLabel)
 <section class="wa-card"><div class="auto-heading"><h2>Automatic {{ $channelLabel }}</h2><span class="auto-pill {{ !empty($automation[$channel]['enabled'])?'wa-ok':'wa-attn' }}">{{ !empty($automation[$channel]['enabled'])?'Enabled':'Off' }}</span></div>
 <p class="muted auto-note">{{ $channel==='whatsapp'?'Requires approved English Utility templates, customer opt-in and wallet funds.':'Invoices require a unique customer-confirmed email and Gmail authorization. Other email events retain existing verified-email requirements.' }}</p>

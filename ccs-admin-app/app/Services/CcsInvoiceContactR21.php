@@ -63,6 +63,7 @@ final class CcsInvoiceContactR21
         $out=['customer'=>$c,'final'=>$c&&in_array($c->invoice_status,['issued','partially_paid','paid'],true),'channels'=>[]];
         foreach(['email','whatsapp'] as $ch){
             $cfg=$auto->config($ch);$on=!empty($cfg['enabled'])&&in_array('ccs_invoice',$cfg['kinds']??[],true);
+            if($ch==='whatsapp'&&$out['final'])$on=$on&&CcsNotificationAutomation::r88InvoiceAutoEnabled($id);
             $prefix=$ch==='email'?'ccs_auto_v1:email_send:':'ycloud_send_v1:';
             $r=CcsNotificationAutomation::setting($prefix.hash('sha256','invoice:'.$id),[])?:[];
             $contact=$ch==='email'?$email:$wa;
@@ -85,6 +86,7 @@ final class CcsInvoiceContactR21
             'wallet_unavailable'=>'YCloud wallet balance is unavailable or insufficient.',
             'limit'=>'Daily WhatsApp limit reached.',
             'review','reserved'=>'Delivery failed or is uncertain. Review provider history before retrying.',
+            'completion_pending'=>'Invoice is waiting for the configured WhatsApp delay and any required confirmed Completed message. If automatic invoice delivery is OFF, use Manual Send again when ready.',
             'unavailable','deferred'=>'Provider or invoice preparation unavailable. Review settings and try again.',
             'skipped'=>'Only a finalized registered-customer invoice can be sent.',
             default=>'Delivery status needs review.',

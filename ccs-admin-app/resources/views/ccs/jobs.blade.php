@@ -5,17 +5,44 @@
 
 
 @include('ccs.partials.jobs-board')
+<style id="ccs-r93-job-review-style">
+/* R93: one responsive drawer, using existing light/dark theme tokens. */
+.r4-jobs-page .ccs-job-review:not([hidden]){overflow:hidden;overscroll-behavior:contain;}
+html:has(.ccs-job-review:not([hidden]) .r93-job-side),body:has(.ccs-job-review:not([hidden]) .r93-job-side){overflow:hidden!important;}
+body.ccs-v2-live #ccsPageContent .ccs-job-review .r93-job-side,.r4-jobs-page .ccs-job-review .r93-job-side{
+    box-sizing:border-box;position:relative;display:block;width:min(1000px,100%)!important;max-width:100%!important;height:100%;max-height:100dvh!important;min-width:0;min-height:0;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain;scrollbar-gutter:stable;padding:clamp(14px,2vw,25px)!important;border-radius:16px 0 0 16px;}
+.r93-job-side,.r93-job-side *{box-sizing:border-box;}
+.r93-job-side{--r93-border:var(--v2-line,var(--line,#414145));--r93-text:var(--v2-ink,var(--ink,#eee));--r93-muted:var(--v2-muted,var(--muted,#9ca3af));--r93-panel:var(--v2-panel,var(--panel,#18181b));--r93-bg:var(--v2-bg,var(--bg,#111114));}
+.r93-review-top,.r93-section-head,.r93-part-top,.r93-part-bottom{display:flex;justify-content:space-between;align-items:center;gap:10px;}
+.r93-review-top{margin-bottom:13px;}.r93-review-top .r93-back{display:inline-flex;gap:8px;align-items:center;white-space:nowrap;}.r93-kicker{color:var(--r93-muted);font-size:11px;font-weight:750;letter-spacing:.07em;text-transform:uppercase;}
+.r93-overview{padding:16px;border:1px solid var(--r93-border);border-radius:12px;background:var(--r93-bg);margin-bottom:16px;min-width:0;}
+.r93-overview .job-side-top{margin-bottom:9px;}.r93-overview h2{font-size:clamp(20px,2.2vw,26px)!important;line-height:1.25;margin:4px 0 6px!important;overflow-wrap:anywhere;}.r93-overview .job-customer-box{display:flex;align-items:baseline;justify-content:space-between;gap:6px 16px;flex-wrap:wrap;margin:12px 0 0!important;padding:10px 12px!important;}.r93-overview .job-customer-box strong{color:var(--r93-text);overflow-wrap:anywhere;}.r93-overview .job-customer-box small{white-space:normal;overflow-wrap:anywhere;}.r93-diagnosis{padding-top:12px;}.r93-diagnosis p{margin:5px 0 0!important;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;}
+.r93-workspace-grid{display:grid;grid-template-columns:minmax(255px,.86fr) minmax(0,1.2fr);grid-template-areas:"support main";gap:16px;align-items:start;min-width:0;}.r93-main{grid-area:main;}.r93-support{grid-area:support;}.r93-main,.r93-support{display:grid;gap:14px;min-width:0;align-content:start;}
+.r93-section{padding:15px;border:1px solid var(--r93-border);border-radius:12px;background:var(--r93-panel);min-width:0;}.r93-section h3{color:var(--r93-text);font-size:16px;line-height:1.35;margin:0 0 8px;font-weight:750;}.r93-section-head h3{margin:0;}.r93-help{color:var(--r93-muted);font-size:12px;line-height:1.5;margin:4px 0 12px;}.r93-section form{margin:0;}.r93-status-section form>label:first-of-type{margin-top:6px;}.r93-status-section form select,.r93-status-section form textarea,.r93-status-section form input:not([type=checkbox]):not([type=hidden]){max-width:100%;min-width:0;}.r93-status-section details{margin-top:12px;padding:9px 0;border-top:1px solid var(--r93-border);}.r93-status-section summary{cursor:pointer;line-height:1.45;}.r93-status-section form button[type=submit]{min-height:42px;white-space:normal;}
+.r93-job-side .r93-document-actions{display:grid!important;grid-template-columns:minmax(0,1fr);gap:8px;margin:10px 0 0!important;}.r93-job-side .r93-document-actions a{display:flex!important;align-items:center;justify-content:flex-start;gap:9px;width:100%;min-height:41px;padding:9px 12px!important;white-space:normal!important;text-align:left;line-height:1.35;border-radius:8px!important;overflow-wrap:anywhere;font-size:13px!important;}.r93-document-actions a::before{content:"";display:inline-block;flex:0 0 15px;height:17px;border:1.5px solid currentColor;border-radius:2px;background:linear-gradient(currentColor,currentColor) center 6px/7px 1px no-repeat,linear-gradient(currentColor,currentColor) center 10px/7px 1px no-repeat;opacity:.8;}.r93-count{flex-shrink:0;border-radius:6px;padding:3px 7px;background:var(--r93-bg);border:1px solid var(--r93-border);color:var(--r93-muted);font-size:11px;white-space:nowrap;}.r93-part-list{display:grid;gap:9px;min-width:0;}.r93-part{border:1px solid var(--r93-border);background:var(--r93-bg);border-radius:9px;padding:10px;min-width:0;font-size:13px;}.r93-part-top{align-items:start;}.r93-part-top strong,.r93-part-serial b{overflow-wrap:anywhere;min-width:0;}.r93-part-serial{display:grid;gap:3px;padding:9px 0;}.r93-part-serial b{font-family:ui-monospace,monospace;font-size:13px;}.r93-part-bottom{border-top:1px solid var(--r93-border);padding-top:8px;flex-wrap:wrap;font-size:12px;}.r93-part-state{color:var(--r93-muted);}.r93-empty{border:1px dashed var(--r93-border);border-radius:8px;text-align:center;margin:0;padding:17px 9px;color:var(--r93-muted);font-size:13px;}
+.r93-job-side .r93-payment-summary{border:0!important;margin:0!important;padding:0!important;}.r93-payment-summary .r93-payment-heading{margin:0 0 6px!important;flex-wrap:wrap;}.r93-payment-heading h3{margin:0;}.r93-pay-status{display:inline-flex;border:1px solid var(--r93-border);border-radius:6px;padding:4px 8px;font-size:12px;}.r93-pay-paid{color:#198754;border-color:#198754;background:#19875419;}.r93-pay-partial{color:#b7791f;border-color:#b7791f;background:#b7791f1c;}.r93-pay-due{color:#dc5353;border-color:#dc5353;background:#dc53531c;}.r93-pay-draft{color:var(--r93-muted);}.r93-job-side .r93-payment-summary .job-primary{display:flex;justify-content:center;align-items:center;text-align:center;min-height:42px;margin-top:12px;white-space:normal;}
+@media(max-width:760px){.r93-workspace-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"main" "support";gap:12px;}.r93-main,.r93-support{gap:12px;}.r93-section{padding:12px;}.r93-overview{padding:12px;}.r93-job-side{border-radius:0!important;}.r93-kicker{display:none;}}
+@media print{#ccs-r93-job-review-style{display:none;}}
+</style>
 <div class="ccs-job-review" @if(!request()->filled('job_id')) hidden @endif>
-<aside class="job-side" id="jobWorkspaceDetail" tabindex="-1">
+<aside class="job-side r93-job-side" id="jobWorkspaceDetail" tabindex="-1">
 
 @if($selectedJob)
-<a class="btn secondary" href="{{ route('ccs.jobs', request()->except(['job_id','move_to'])) }}">Back to board</a>
+<div class="r93-review-top"><a class="btn secondary r93-back" href="{{ route('ccs.jobs', request()->except(['job_id','move_to'])) }}"><span aria-hidden="true">&#8592;</span> {{ __('Back to board') }}</a><span class="r93-kicker">{{ __('Job overview') }}</span></div>
 @php($selectedInvoice=$invoiceSummaries->get($selectedJob->id))
 <!-- CCS_CARE_V3_JOB_LIST -->@include('ccs.partials.care-icon',['careKind'=>'status','careId'=>$selectedJob->id])
-<div class="job-side-top"><strong style="color:#edd06a">{{ $selectedJob->job_number }}</strong><span class="job-state job-state-{{ $selectedJob->status }}">{{ __($statusLabels[$selectedJob->status]??$selectedJob->status) }}</span></div><h2>{{ $selectedJob->make }} {{ $selectedJob->model }}</h2><small>{{ $selectedJob->registration_number }} · {{ $selectedJob->mileage_at_service_km===null?'—':number_format($selectedJob->mileage_at_service_km) }} km</small><div class="job-customer-box"><strong>{{ $selectedJob->customer_name }}</strong><small>{{ $selectedJob->phone }}</small></div><small>{{ __('Diagnosis') }}</small><p>{{ $selectedJob->complaint }}</p>
+<div class="r93-overview"><div class="job-side-top"><strong style="color:#edd06a">{{ $selectedJob->job_number }}</strong><span class="job-state job-state-{{ $selectedJob->status }}">{{ __($statusLabels[$selectedJob->status]??$selectedJob->status) }}</span></div><h2>{{ $selectedJob->make }} {{ $selectedJob->model }}</h2><small>{{ $selectedJob->registration_number }} · {{ $selectedJob->mileage_at_service_km===null?'—':number_format($selectedJob->mileage_at_service_km) }} km</small><div class="job-customer-box"><strong>{{ $selectedJob->customer_name }}</strong><small>{{ $selectedJob->phone }}</small></div><div class="r93-diagnosis"><small>{{ __('Diagnosis / complaint') }}</small><p>{{ $selectedJob->complaint ?: __('Not recorded') }}</p></div></div>
+
+<div class="r93-workspace-grid">
+<div class="r93-main">
+<section class="r93-section r93-status-section" aria-label="Repair status and technician">
+<h3>{{ __('Repair & Technician') }}</h3>
 <form method="POST" action="{{ route('ccs.jobs.status',$selectedJob->id) }}" data-ccs-repair-save="status" data-ccs-initial-status="{{ $selectedJob->status }}" data-ccs-job-version="{{ app(\App\Services\CcsRuleGuard::class)->version(['repair_jobs',$selectedJob->id]) }}">
 @csrf
 <div class="notice danger" data-ccs-job-errors role="alert" tabindex="-1" hidden></div>
+@if($selectedJob->status==='completed')
+<label>{{ __('Repair Status') }}</label><input value="{{ __('Completed') }}" readonly><input type="hidden" name="status" value="completed"><small class="sub">{{ __('Completed status is locked.') }}</small>
+@else
 <label for="r24-repair-status">{{ __('Repair Status') }}</label><select id="r24-repair-status" name="status" required>
 @if(!isset($manualStatusLabels[$selectedJob->status]))
 <option value="{{ $selectedJob->status }}" selected>{{ __('Keep current status') }}</option>
@@ -23,28 +50,47 @@
 @foreach($manualStatusLabels as $value=>$label)
 <option value="{{ $value }}" @selected($selectedJob->status===$value)>{{ __($label) }}</option>
 @endforeach
-</select><small class="sub">{{ __('Choose Ready before billing. Delivered and Closed are for the end of the workshop visit.') }}</small><label>{{ __('Technician') }}</label>@include('ccs.partials.employee-select', ['employeeName'=>$selectedJob->technician_name])<details data-ccs-completion>
+</select><small class="sub">{{ __('Choose Ready before billing. Delivered and Closed are for the end of the workshop visit.') }}</small>@endif<label>{{ __('Technician') }}</label>@include('ccs.partials.employee-select', ['employeeName'=>$selectedJob->technician_name])<details data-ccs-completion>
     <summary>{{ __('Diagnosis / Findings') }} · {{ __('Completion checks') }}</summary>
     <label>{{ __('Diagnosis / Findings') }}<textarea name="diagnosis" maxlength="5000">{{ old('diagnosis',$selectedJob->diagnosis) }}</textarea></label>
     <label><input type="checkbox" name="rules_completion_check" value="1" style="width:auto" @checked(old('rules_completion_check'))> {{ __('Confirm that work and test results have been reviewed') }}</label>
-<label>Reason for reopening (required when moving a completed job back)<input name="rules_reason" minlength="5" maxlength="500"></label></details><button type="submit" style="margin-top:12px;width:100%">{{ __('Save Status & Technician') }}</button></form>
-<div class="job-side-actions"><a class="btn secondary" href="{{ route('ccs.jobs.card',$selectedJob->id) }}">{{ __('Open Job Card') }} →</a>
-@if(!str_starts_with($selectedJob->job_number,'CCS-POS-'))<a class="btn secondary" target="_blank" rel="noopener" href="{{ route('ccs.jobs.document',$selectedJob->id) }}">View A4 Job Card</a><a class="btn secondary" href="{{ route('ccs.jobs.document',['id'=>$selectedJob->id,'download'=>1]) }}">Download Job Card PDF</a>@endif
-<a class="btn secondary" href="{{ route('ccs.jobs.battery',$selectedJob->id) }}">Battery Module &amp; Service Records</a>
-</div>
-<details><summary>{{ __('Linked Parts / Serials') }}</summary>
-@forelse($linkedParts->get($selectedJob->id,collect()) as $part)
-<p>{{ $part->description }} · {{ $part->quantity }}<br><strong>{{ $part->serial_number }}</strong><br><a href="{{ route('ccs.invoices.show',$part->invoice_id) }}">{{ $part->invoice_number }}</a> · {{ __($part->status==='draft'?'Draft / Reserved':'Finalized') }}</p>
-@empty
-<p>{{ __('No billed parts yet.') }}</p>
-@endforelse
-</details>
-<div class="job-payment-summary"><small>{{ __('Payment Status') }}</small>
+@if($selectedJob->status!=='completed')<label>Reason for reopening<input name="rules_reason" minlength="5" maxlength="500"></label>@endif</details><button type="submit" style="margin-top:12px;width:100%">{{ __('Save Status & Technician') }}</button></form>
+</section>
+<section class="r93-section r93-payment">
+<div class="job-payment-summary r93-payment-summary"><div class="r93-payment-heading"><h3>{{ __('Payment Summary') }}</h3><small>{{ __('Payment Status') }}</small></div>
 @if($selectedInvoice)
-<strong>{{ __($selectedInvoice->status==='draft'?'Draft':($selectedInvoice->due_lkr<=0?'Paid':($selectedInvoice->paid_lkr>0?'Partially Paid':'Due'))) }}</strong><div><span>{{ __('Total') }}</span><strong>Rs. {{ number_format($selectedInvoice->total_lkr,2) }}</strong></div><div><span>{{ __('Paid') }}</span><span>Rs. {{ number_format($selectedInvoice->paid_lkr,2) }}</span></div><div><span>{{ __('Balance Due') }}</span><strong>Rs. {{ number_format($selectedInvoice->due_lkr,2) }}</strong></div><a class="job-primary" href="{{ route('ccs.invoices.show',$selectedInvoice->id) }}">{{ __('Open Invoice / Payment') }} →</a>
+<strong class="r93-pay-status r93-pay-{{ $selectedInvoice->status==='draft'?'draft':($selectedInvoice->due_lkr<=0?'paid':($selectedInvoice->paid_lkr>0?'partial':'due')) }}">{{ __($selectedInvoice->status==='draft'?'Draft':($selectedInvoice->due_lkr<=0?'Paid':($selectedInvoice->paid_lkr>0?'Partially Paid':'Due'))) }}</strong><div><span>{{ __('Total') }}</span><strong>Rs. {{ number_format($selectedInvoice->total_lkr,2) }}</strong></div><div><span>{{ __('Paid') }}</span><span>Rs. {{ number_format($selectedInvoice->paid_lkr,2) }}</span></div><div><span>{{ __('Balance Due') }}</span><strong>Rs. {{ number_format($selectedInvoice->due_lkr,2) }}</strong></div><a class="job-primary" href="{{ route('ccs.invoices.show',$selectedInvoice->id) }}">{{ __('Open Invoice / Payment') }} →</a>
 @else
 <p>{{ __('Not billed') }}</p>
 @endif
+</div>
+</section>
+</div>
+<div class="r93-support">
+<section class="r93-section r93-documents">
+<h3>{{ __('Job Card & Documents') }}</h3>
+<p class="r93-help">{{ __('Open the record, view or download the job card, and manage service records.') }}</p>
+<div class="job-side-actions r93-document-actions"><a class="btn secondary" href="{{ route('ccs.jobs.card',$selectedJob->id) }}">{{ __('Open Job Card') }} →</a>
+@if(!str_starts_with($selectedJob->job_number,'CCS-POS-'))<a class="btn secondary" target="_blank" rel="noopener" href="{{ route('ccs.jobs.document',$selectedJob->id) }}">View A4 Job Card</a><a class="btn secondary" href="{{ route('ccs.jobs.document',['id'=>$selectedJob->id,'download'=>1]) }}">Download Job Card PDF</a>@endif
+<a class="btn secondary" href="{{ route('ccs.jobs.battery',$selectedJob->id) }}">Battery Module &amp; Service Records</a>
+</div>
+</section>
+<section class="r93-section r93-linked" aria-labelledby="r93-linked-title">
+    <div class="r93-section-head"><h3 id="r93-linked-title">{{ __('Linked Parts / Serials') }}</h3><span class="r93-count">{{ $linkedParts->get($selectedJob->id,collect())->count() }}</span></div>
+    <p class="r93-help">{{ __('Parts and serial numbers recorded for this job.') }}</p>
+    <div class="r93-part-list">
+    @forelse($linkedParts->get($selectedJob->id,collect()) as $part)
+        <article class="r93-part">
+            <div class="r93-part-top"><strong>{{ $part->description }}</strong><span class="r93-count">{{ __('Qty') }} {{ $part->quantity }}</span></div>
+            <div class="r93-part-serial"><small>{{ __('Serial number') }}</small><b>{{ $part->serial_number ?: '—' }}</b></div>
+            <div class="r93-part-bottom"><a href="{{ route('ccs.invoices.show',$part->invoice_id) }}">{{ $part->invoice_number }}</a><span class="r93-part-state">{{ __($part->status==='draft'?'Draft / Reserved':'Finalized') }}</span></div>
+        </article>
+    @empty
+        <p class="r93-empty">{{ __('No billed parts yet.') }}</p>
+    @endforelse
+    </div>
+</section>
+</div>
 </div>
 @else
 <p>{{ __('Create or select a job to view its details.') }}</p>

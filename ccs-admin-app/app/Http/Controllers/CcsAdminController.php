@@ -24,6 +24,7 @@ class CcsAdminController extends Controller
 
     public static function manualJobStatusAllowed(string $target, string $current): bool
     {
+        if($current==='completed')return $target==='completed';
         // Preserve an existing legacy/automatic status when only notes or technician change.
         return isset(self::MANUAL_JOB_STATUSES[$target]) || ($target === $current && in_array($target,self::STATUSES,true));
     }
@@ -85,7 +86,7 @@ class CcsAdminController extends Controller
     public function updateCustomer(Request $request,int $id)
     {
         $data=$request->validateWithBag('customerEdit',[
-            'email'=>['nullable','email:rfc','max:254'],'name'=>['required','string','max:150'], 'phone'=>['nullable','string','max:30'],
+            'email'=>\App\Services\CcsFeaturesR87::emailRule(),'name'=>['required','string','max:150'], 'phone'=>['nullable','string','max:30'],
             'whatsapp'=>['nullable','string','max:30'], 'nic'=>['nullable','string','max:20'],
             'address'=>['nullable','string','max:500'], 'notes'=>['nullable','string','max:2000'],
         ]);
@@ -98,6 +99,7 @@ class CcsAdminController extends Controller
                 $data['ccs_verified_email_hash'] = null;
             }
             DB::table('customers')->where('id',$id)->update(array_merge($data,['updated_at'=>now()]));
+            app(\App\Services\CcsCustomerWhatsAppR94::class)->save($request,$id,$customer);
             DB::table('audit_logs')->insert(['user_id'=>$request->user()->id,'action'=>'customer_updated','entity_type'=>'customer','entity_id'=>$id,'metadata'=>json_encode(['fields'=>array_keys($data)]),'created_at'=>now(),'updated_at'=>now()]);
         });
         return redirect()->route('ccs.customers.show',$id)->with('success',__('Customer details updated.'));
@@ -135,12 +137,13 @@ class CcsAdminController extends Controller
     }
     public function saveCustomer(Request $request)
     {
-        $data=$request->validate(['email'=>'nullable|email:rfc|max:254','name'=>'required|string|max:150','phone'=>'required|string|max:30','nic'=>'nullable|string|max:20','address'=>'nullable|string|max:500','whatsapp'=>'required|string|max:30','notes'=>'nullable|string|max:2000','customer_code'=>['nullable','string','max:32','regex:/\A[A-Za-z0-9][A-Za-z0-9._-]*\z/'],'include_vehicle'=>'nullable|boolean','next_action'=>'nullable|in:profile,job']);
+        $data=$request->validate(['email'=>\App\Services\CcsFeaturesR87::emailRule(),'name'=>'required|string|max:150','phone'=>'required|string|max:30','nic'=>'nullable|string|max:20','address'=>'nullable|string|max:500','whatsapp'=>'required|string|max:30','notes'=>'nullable|string|max:2000','customer_code'=>['nullable','string','max:32','regex:/\A[A-Za-z0-9][A-Za-z0-9._-]*\z/'],'include_vehicle'=>'nullable|boolean','next_action'=>'nullable|in:profile,job']);
         $data['rules_key']=$request->attributes->get('rules_nic_key');$include=$request->boolean('include_vehicle')||$request->filled('registration_number');$vehicle=$this->vehicleFields($request,$include);
         if($request->input('next_action')==='job' && !$include)throw ValidationException::withMessages(['registration_number'=>'Add a vehicle to continue to a repair job.']);
         $result=DB::transaction(function()use($data,$vehicle,$include,$request){
             $requestedCode=$data['customer_code']??null;unset($data['customer_code'],$data['include_vehicle'],$data['next_action']);$id=DB::table('customers')->insertGetId(array_merge($data,['customer_code'=>'PENDING-'.bin2hex(random_bytes(12)),'created_at'=>now(),'updated_at'=>now()]));
             app(\App\Services\CcsCustomerCode::class)->assign($id,$requestedCode);$vehicleId=$include?$this->createRegisteredVehicle($id,$vehicle):null;
+            app(\App\Services\CcsCustomerWhatsAppR94::class)->save($request,(int)$id);
             DB::table('audit_logs')->insert(['user_id'=>$request->user()->id,'action'=>'customer_registered','entity_type'=>'customer','entity_id'=>$id,'metadata'=>json_encode(['vehicle_id'=>$vehicleId]),'created_at'=>now(),'updated_at'=>now()]);return ['customer_id'=>$id,'vehicle_id'=>$vehicleId];
         });
         if($request->input('next_action')==='job')return redirect()->route('ccs.jobs',['new'=>1,'vehicle_id'=>$result['vehicle_id']])->with('success','Customer and vehicle registered. Add the repair details.');
@@ -249,6 +252,7 @@ class CcsAdminController extends Controller
         $statusChanged = DB::transaction(function()use($request,$id,$data){
             $job=DB::table('repair_jobs')->where('id',$id)->whereNull('deleted_at')->lockForUpdate()->first();abort_unless($job,404);
             abort_unless($this->jobQuery()->where('j.id',$id)->exists(),404);
+            if($job->status==='completed'&&$data['status']!=='completed')throw ValidationException::withMessages(['status'=>'Completed job status is locked.']);
             if(!self::manualJobStatusAllowed($data['status'],$job->status))throw ValidationException::withMessages(['status'=>'Choose Received, New Enquiry, Testing, Ready, Delivered or Closed.']);
             if (in_array($data['status'], ['delivered', 'closed'], true) && $data['status'] !== $job->status
                 && DB::table('invoices')->where('repair_job_id', $id)->where('status', 'draft')->exists()) {
@@ -361,7 +365,7 @@ class CcsAdminController extends Controller
             'initial_request_token'=>'required|uuid',
             'credit_nic'=>'nullable|string|max:20',
             'credit_address'=>'nullable|string|max:500',
-            'credit_phone'=>'nullable|string|max:30',
+            'credit_email'=>'nullable|email:rfc|max:254',
         ]);
 
         if(count($data['description'])!==count($data['quantity']) || count($data['description'])!==count($data['unit_price']))
@@ -441,10 +445,15 @@ class CcsAdminController extends Controller
                 if ($job) {
                     $vehicle = DB::table('vehicles')->where('id', $job->vehicle_id)->first();
                     if ($vehicle) {
+                        $customer=DB::table('customers')->where('id',$vehicle->customer_id)->whereNull('deleted_at')->lockForUpdate()->first();abort_unless($customer,404);
+                        $email=\App\Services\CcsVerifiedEmail::normalize($data['credit_email']??$customer->email);
+                        $address=trim((string)($data['credit_address']??$customer->address));
+                        Validator::make(['credit_email'=>$email?:null,'credit_address'=>$address?:null],['credit_email'=>\App\Services\CcsFeaturesR87::emailRule(),'credit_address'=>'required|string|max:500'])->validate();
                         $updateData = [];
+                        if($email!=='' && $email!==\App\Services\CcsVerifiedEmail::normalize($customer->email)){$updateData['email']=$email;$updateData['ccs_verified_email_hash']=null;}
                         if (!empty($data['credit_nic'])) {$updateData['nic'] = $data['credit_nic'];$updateData['rules_key']=app(\App\Services\CcsHumanRules::class)->nicKey($data['credit_nic']);}
                         if (!empty($data['credit_address'])) $updateData['address'] = $data['credit_address'];
-                        if (!empty($data['credit_phone'])) $updateData['phone'] = $data['credit_phone'];
+                        // R87: the saved customer phone is never overwritten at credit confirmation.
                         
                         if (!empty($updateData)) {
                             DB::table('customers')->where('id', $vehicle->customer_id)->update($updateData+['updated_at'=>now()]);

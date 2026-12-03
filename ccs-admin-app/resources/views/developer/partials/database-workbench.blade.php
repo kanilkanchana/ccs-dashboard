@@ -24,7 +24,8 @@
     }
 @endphp
 <div class="db-workbench" data-db-table="{{ $table }}" data-db-columns="{{ json_encode($visibleColumns, JSON_INVALID_UTF8_SUBSTITUTE) }}">
-    <aside class="db-objects">
+    <aside class="db-objects" data-r87-tables>
+        <button type="button" class="r87-table-tab" aria-label="Show or pin table list" aria-pressed="false"><span aria-hidden="true">&#9776;</span><span>Tables</span></button>
         <h2>Tables ({{ $tables->count() }})</h2>
         <small>CCS · {{ $driver }}</small>
         <label for="db-table-search">Find table</label>
@@ -133,7 +134,7 @@
         ? \App\Services\CcsDeveloperBusinessEdits::revision($row, $businessDefinition)
         : ($row->version ?? '');
 @endphp
-<tr @if($canEditRow) data-db-row="{{ $row->id ?? 0 }}" @if($businessFields) data-db-key="{{ json_encode(\App\Services\CcsDeveloperBusinessEdits::identity($row, $businessDefinition), JSON_INVALID_UTF8_SUBSTITUTE) }}" @endif data-db-version="{{ $rowVersion }}" data-db-values="{{ json_encode(array_intersect_key((array) $row, array_flip($editFields)), JSON_INVALID_UTF8_SUBSTITUTE) }}" @endif>
+<tr @if(request()->boolean('exact_relation') && request()->filled('r92_focus') && request()->filled('q')) class="r92-linked-row" @endif @if($canEditRow) data-db-row="{{ $row->id ?? 0 }}" @if($businessFields) data-db-key="{{ json_encode(\App\Services\CcsDeveloperBusinessEdits::identity($row, $businessDefinition), JSON_INVALID_UTF8_SUBSTITUTE) }}" @endif data-db-version="{{ $rowVersion }}" data-db-values="{{ json_encode(array_intersect_key((array) $row, array_flip($editFields)), JSON_INVALID_UTF8_SUBSTITUTE) }}" @endif>
 @if($table==='ccs_website_requests')<td>
 @if(empty($row->repair_job_id)&&empty($row->customer_id)&&empty($row->vehicle_id)&&$row->status!=='converted')
 @if($canWriteHere && $permissions['edit'])<a class="dev-btn dev-secondary" data-db-edit-row data-db-write hidden href="{{ route('developer.database.change',['action'=>'edit','id'=>$row->id]) }}">Edit</a>@endif
@@ -141,7 +142,7 @@
 @if($canWriteHere && $permissions['delete'])<a class="dev-btn dev-secondary" data-db-write hidden href="{{ route('developer.database.change',['action'=>'delete','id'=>$row->id]) }}">Delete</a>@endif
 @else<span>Linked — protected</span>@endif
 </td>@endif
-@foreach($columns as $c)<td id="db-cell-{{ $loop->parent->index }}-{{ $loop->index }}" tabindex="-1" data-db-column="{{ $c['name'] }}">@if(\App\Http\Controllers\CcsDatabaseViewerController::sensitive($c['name']))[MASKED]@else<?php $value=$row->{$c['name']} ?? null; ?>@if(isset($relations[$c['name']]) && $value !== null && (string) $value !== '')
+@foreach($columns as $c)<td id="db-cell-{{ $loop->parent->index }}-{{ $loop->index }}" tabindex="-1" data-db-column="{{ $c['name'] }}" @if(request()->boolean('exact_relation') && request()->filled('q') && request()->query('r92_focus')===$c['name']) class="r92-linked-cell" @endif>@if(\App\Http\Controllers\CcsDatabaseViewerController::sensitive($c['name']))[MASKED]@else<?php $value=$row->{$c['name']} ?? null; ?>@if(isset($relations[$c['name']]) && $value !== null && (string) $value !== '')
 @php
     $relation = $relations[$c['name']];
 @endphp
@@ -150,13 +151,15 @@
 <button type="button" class="db-cell-edit" data-db-field="{{ $c['name'] }}" title="Double-click or press F2 to edit">{{ $value }}</button>
 @else
 {{ $value===null?'NULL':\Illuminate\Support\Str::limit((string)$value,1000) }}
-@endif @endif</td>@endforeach</tr>@empty<tr><td colspan="{{ max(1,count($columns)) }}">@if(request()->filled('q')) No rows match this filter. <a href="{{ route('developer.database', ['table'=>$table]) }}">Clear filter</a>
+@endif @endif
+@if($table==='customers' && $c['name']==='id' && !empty($row->id) && empty($row->is_system_walkin) && $permissions['delete'] && $developer->can_clear_data && $developer->can_manage_accounts)<a class="r87-delete-link" href="{{ route('developer.r87-customer.preview',$row->id) }}" title="Review and archive this customer without deleting linked records">Archive...</a>@endif
+</td>@endforeach</tr>@empty<tr><td colspan="{{ max(1,count($columns)) }}">@if(request()->filled('q')) No rows match this filter. <a href="{{ route('developer.database', ['table'=>$table]) }}">Clear filter</a>
 @else This table has no rows.
 @endif</td></tr>@endforelse @else<tr><td>No readable columns.</td></tr>@endif</tbody></table></div>
 @if($rows && $rows->lastPage() > 1)<div class="db-pages">@if($rows->previousPageUrl())<a href="{{ $rows->previousPageUrl() }}">← Previous</a>@endif<span>Page {{ $rows->currentPage() }} / {{ $rows->lastPage() }}</span>@if($rows->nextPageUrl())<a href="{{ $rows->nextPageUrl() }}">Next →</a>@endif</div>@endif
 
         @elseif($table)
-        <div class="db-grid"><table><thead><tr><th>Column</th><th>Type</th><th>Nullable</th><th>Default</th></tr></thead><tbody>@foreach($columns as $c)<tr><td>{{ $c['name'] }}@if(in_array($c['name'], $primary['columns'] ?? [], true))<span class="db-key" title="Primary key">PK</span>@endif @if(isset($foreign[$c['name']]))<span class="db-key" title="Foreign key">FK</span>@endif</td><td>{{ $c['type'] }}</td><td>{{ $c['nullable']?'Yes':'No' }}</td><td>{{ \App\Http\Controllers\CcsDatabaseViewerController::sensitive($c['name'])?'[MASKED]':($c['default']===null?'NULL':$c['default']) }}</td></tr>@endforeach</tbody></table></div>
+        <div class="db-grid"><table><thead><tr><th>Column</th><th>Type</th><th>Nullable</th><th>Default</th><th>Actions</th></tr></thead><tbody>@foreach($columns as $c)<tr><td>{{ $c['name'] }}@if(in_array($c['name'], $primary['columns'] ?? [], true))<span class="db-key" title="Primary key">PK</span>@endif @if(isset($foreign[$c['name']]))<span class="db-key" title="Foreign key">FK</span>@endif</td><td>{{ $c['type'] }}</td><td>{{ $c['nullable']?'Yes':'No' }}</td><td>{{ \App\Http\Controllers\CcsDatabaseViewerController::sensitive($c['name'])?'[MASKED]':($c['default']===null?'NULL':$c['default']) }}</td><td><button type="button" class="dev-secondary r87-hide-column" data-r87-hide-column="{{ $c['name'] }}">Hide / Show</button> @if(str_starts_with($c['name'],'custom_') && in_array($table,['customers','vehicles','repair_jobs','inventory_items'],true) && $permissions['delete'] && $developer->can_clear_data && $developer->can_manage_accounts && $driver==='sqlite')<a class="r87-delete-link" href="{{ route('developer.r87-column.preview',['table'=>$table,'column'=>$c['name']]) }}">Delete column...</a>@else<span class="dev-muted">Protected</span>@endif</td></tr>@endforeach</tbody></table></div>
         @endif
         <details class="db-activity" data-db-activity>
             <summary>Activity</summary>

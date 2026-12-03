@@ -14,7 +14,7 @@
 @if($selected)
 <h2>{{ $selected->job_number }}</h2><p>{{ $selected->registration_number }} · {{ $selected->make }} {{ $selected->model }}</p><p><strong>{{ __('Customer') }}:</strong> {{ $selected->customer_name }}</p><h3>{{ __('Complaint / Symptoms') }}</h3><p>{{ $selected->complaint }}</p>
 <form method="POST" action="{{ route('ccs.jobs.status',$selected->id) }}">@csrf
-<label>{{ __('Repair Status') }}<select name="status" required>@foreach($statuses as $status)<option value="{{ $status }}" @selected($selected->status===$status)>{{ ucwords(str_replace('_',' ',$status)) }}</option>@endforeach</select></label>
+<label>{{ __('Repair Status') }}@if($selected->status==='completed')<input value="{{ __('Completed') }}" readonly><input type="hidden" name="status" value="completed"><small>{{ __('Completed status is locked.') }}</small>@else<select name="status" required>@foreach($statuses as $status)<option value="{{ $status }}" @selected($selected->status===$status)>{{ ucwords(str_replace('_',' ',$status)) }}</option>@endforeach</select>@endif</label>
 <label>{{ __('Employee / Technician') }} @include('ccs.partials.employee-select', ['employeeName'=>$selected->technician_name])</label>
 <label>{{ __('Diagnosis / Repair Notes') }}<textarea name="diagnosis" maxlength="5000">{{ old('diagnosis',$selected->diagnosis) }}</textarea></label>
 <label>{{ __('Parts Notes') }}<textarea name="parts_notes" maxlength="3000">{{ old('parts_notes',$selected->parts_notes) }}</textarea></label>

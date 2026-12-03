@@ -111,7 +111,14 @@ class CcsSettingsController extends Controller {
   },3);
   $request->session()->regenerate();return back()->with('success','Owner password changed. Other sessions revoked.');
  }
- public function audit(Request $request){$request->validate(['q'=>'nullable|string|max:100']);$q=trim((string)$request->input('q',''));$logs=DB::table('audit_logs as a')->leftJoin('users as u','u.id','=','a.user_id')->when($q!=='',fn($x)=>$x->where(fn($w)=>$w->where('a.action','like','%'.$q.'%')->orWhere('u.name','like','%'.$q.'%')->orWhere('a.entity_type','like','%'.$q.'%')))->orderByDesc('a.id')->paginate(40,['a.id','a.action','a.entity_type','a.entity_id','a.created_at','u.name as staff_name'])->withQueryString();return view('ccs.audit',compact('logs','q'));}
+ public function audit(Request $request){
+   // R98: reuse the existing staff-guarded audit route; owner-only full contact details.
+   if($request->query('r98_whatsapp_json')==='1'||$request->query('r98_whatsapp')==='1'){
+       abort_unless($request->user('web')&&app(\App\Services\CcsAdministration::class)->owner($request->user('web')),403);
+       if($request->query('r98_whatsapp_json')==='1')return response()->json(app(\App\Services\CcsNotificationAutomation::class)->r98AuditSnapshot())->header('Cache-Control','no-store, private');
+       return response()->view('ccs.audit',['r98Whatsapp'=>true])->header('Cache-Control','no-store, private');
+   }
+   $request->validate(['q'=>'nullable|string|max:100']);$q=trim((string)$request->input('q',''));$logs=DB::table('audit_logs as a')->leftJoin('users as u','u.id','=','a.user_id')->when($q!=='',fn($x)=>$x->where(fn($w)=>$w->where('a.action','like','%'.$q.'%')->orWhere('u.name','like','%'.$q.'%')->orWhere('a.entity_type','like','%'.$q.'%')))->orderByDesc('a.id')->paginate(40,['a.id','a.action','a.entity_type','a.entity_id','a.created_at','u.name as staff_name'])->withQueryString();return view('ccs.audit',compact('logs','q'));}
  public function emailPrintedInvoice(Request $request, int $id){
   $result=app(\App\Services\CcsInvoiceEmailR19::class)->send($id,'print');
   $messages=['submitted'=>'Invoice submitted to Gmail for delivery.','already_handled'=>'An invoice email attempt already exists. Check Email history before sending again.','no_consent_or_contact'=>'Invoice not emailed: registered customer needs a valid unique confirmed email address.','skipped'=>'Invoice must be finalized before emailing.','review'=>'Email attempt failed or is uncertain. Review notification history; do not retry blindly.','unavailable'=>'Gmail is not connected or invoice preparation failed. Check Invoice Email settings.'];

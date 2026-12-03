@@ -5,7 +5,7 @@ use App\Http\Controllers\CustomerPortalController;
 use App\Http\Controllers\CcsCustomerAccessController;
 use App\Http\Middleware\CustomerPortalAccess;
 
-Route::prefix('customer')->name('customer.')->middleware(\App\Http\Middleware\CcsLanguage::class)->group(function(){
+Route::prefix('customer')->name('customer.')->middleware([\App\Http\Middleware\CcsLanguage::class,\App\Http\Middleware\CcsCustomerPortalFeatureR87::class])->group(function(){
     Route::get('/demo',function(){return response()->view('customer.demo')->header('Cache-Control','no-store, private')->header('X-Robots-Tag','noindex, nofollow');})->middleware('throttle:60,1')->name('demo');
     // CCS R57 CUSTOMER AUTH
     require __DIR__.'/ccs_r57_customer_auth.php';

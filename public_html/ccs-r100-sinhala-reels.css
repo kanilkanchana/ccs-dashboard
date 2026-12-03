@@ -1,0 +1,7 @@
+/* R100 only extends R99's portrait section. */
+#ccs-r99-reels .r99-portrait>.fb-video{position:absolute;inset:0;z-index:1}
+#ccs-r99-reels .r100-controls{display:grid;justify-items:center;gap:6px;width:100%;max-width:360px}
+#ccs-r99-reels .r100-sound{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;max-width:100%;padding:10px 18px;border:1px solid #dcb73b99;border-radius:999px;background:#222a1c;color:#f3d04b;font:600 12px/1.5 var(--si-body,system-ui,sans-serif);white-space:normal;cursor:pointer}
+#ccs-r99-reels .r100-sound[aria-pressed=true]{background:#f3d04b;color:#10150f}
+#ccs-r99-reels .r100-sound:disabled{opacity:.6;cursor:default}
+#ccs-r99-reels .r100-state{font:400 11px/1.6 system-ui,sans-serif;text-align:center;color:#d2d9c9;margin:0;overflow-wrap:anywhere;max-width:100%}

@@ -110,7 +110,7 @@
 </section>
 <p id="ccs-pos-submit-status" class="notice danger" role="alert" hidden></p><div class="pos-actions"><button type="button" class="btn pos-action" id="previewBtn">{{ __('Preview Invoice') }}</button><button type="button" class="btn primary pos-primary" id="saveBtn" form="posForm">{{ __('Save invoice / Review payment') }}</button></div>
  </div>
- <input type="hidden" id="finalNic" name="credit_nic"><input type="hidden" id="finalAddress" name="credit_address"><input type="hidden" id="finalPhone" name="credit_phone">
+ <input type="hidden" id="finalNic" name="credit_nic"><input type="hidden" id="finalAddress" name="credit_address"><input type="hidden" id="finalEmail" name="credit_email">
  </aside></form>
 <!-- CREDIT CONFIRMATION MODAL -->
  <div class="pos-layer" id="creditConfirmModal" role="dialog" aria-modal="true">
@@ -128,18 +128,18 @@
         </div>
 
         <div style="margin-bottom: 15px;">
-            <label style="color: #b4f6c8; font-size: 12px; margin-bottom: 5px; display: block;">{{ __('NIC Number *') }}</label>
-            <input type="text" id="modalNic" placeholder="Eg: 200312345678 or 981234567V" style="width: 100%; border: 1px solid #ffcc00;">
+            <label style="color: #b4f6c8; font-size: 12px; margin-bottom: 5px; display: block;">{{ __('NIC Number (optional)') }}</label>
+            <input type="text" id="modalNic" maxlength="20" placeholder="Eg: 200312345678 or 981234567V" style="width: 100%; border: 1px solid #ffcc00;">
         </div>
         
         <div style="margin-bottom: 15px;">
-            <label style="color: #b4f6c8; font-size: 12px; margin-bottom: 5px; display: block;">{{ __('Contact Number *') }}</label>
-            <input type="text" id="modalPhone" placeholder="Eg: 0771234567" style="width: 100%; border: 1px solid #ffcc00;">
+            <label style="color: #b4f6c8; font-size: 12px; margin-bottom: 5px; display: block;">{{ __('Email Address') }} {{ \App\Services\CcsFeaturesR87::on('require_email') ? '*' : __('(optional)') }}</label>
+            <input type="email" id="modalEmail" maxlength="254" autocomplete="email" @required(\App\Services\CcsFeaturesR87::on('require_email')) placeholder="customer@example.com" style="width: 100%; border: 1px solid #ffcc00;">
         </div>
 
         <div style="margin-bottom: 20px;">
             <label style="color: #b4f6c8; font-size: 12px; margin-bottom: 5px; display: block;">{{ __('Address *') }}</label>
-            <input type="text" id="modalAddress" placeholder="Enter full address" style="width: 100%; border: 1px solid #ffcc00;">
+            <input type="text" id="modalAddress" required maxlength="500" placeholder="Enter full address" style="width: 100%; border: 1px solid #ffcc00;">
         </div>
 
         <button type="button" id="confirmCreditBtn" class="pos-primary" style="width: 100%; background: #a1ecb7; color: #062019; font-size: 14px; padding: 12px;">{{ __('Confirm & Save Transaction →') }}</button>
@@ -352,8 +352,13 @@ function reviewPosSale(event) {
     }
     if (Number(document.getElementById('discount').value) > 0
         && !confirm('Review the discount before saving. Confirm these changes?')) return;
-    if (credit.checked && !isCreditConfirming) {
-        document.getElementById('modalCustName').value = document.getElementById('selectedJobText').textContent.trim();
+    const checkoutTotals=window.ccsPosCheckoutTotals?.();
+    if ((credit.checked || (checkoutTotals?.given>0 && checkoutTotals?.due>0)) && !isCreditConfirming) {
+        const customer=window.ccsR87SelectedJob?.();
+        document.getElementById('modalCustName').value = customer?.customer_name || document.getElementById('selectedJobText').textContent.trim();
+        document.getElementById('modalNic').value=customer?.nic||'';
+        document.getElementById('modalEmail').value=customer?.email||'';
+        document.getElementById('modalAddress').value=customer?.address||'';
         openLayer('creditConfirmModal');
         return;
     }
@@ -366,14 +371,16 @@ document.getElementById('confirmCreditBtn').addEventListener('click', function()
     if (posSaving) return;
     const nicVal = document.getElementById('modalNic').value.trim();
     const addressVal = document.getElementById('modalAddress').value.trim();
-    const phoneVal = document.getElementById('modalPhone').value.trim();
-    
-    if(!nicVal) { alert("Please enter the NIC Number."); return; }
+    const emailField = document.getElementById('modalEmail');
+    emailField.value=emailField.value.trim();
+    document.getElementById('modalAddress').value=addressVal;
+    if(!emailField.reportValidity() || !document.getElementById('modalAddress').reportValidity())return;
+    if(nicVal && !/^(?:[0-9]{12}|[0-9]{9}[vVxX])$/.test(nicVal)){alert('Enter a valid NIC or leave it empty.');return;}
     
     // Assign values to hidden inputs
     document.getElementById('finalNic').value = nicVal;
     document.getElementById('finalAddress').value = addressVal;
-    document.getElementById('finalPhone').value = phoneVal;
+    document.getElementById('finalEmail').value = emailField.value;
     
     isCreditConfirming = true;
     sendPosSale();
@@ -535,7 +542,7 @@ function adjustQuantity(index,delta){
 }
 form.addEventListener('ccs-pos-reset-paid-cart', () => {
     items.length = 0;$('givenMoney').value='0';r49ResetDiscount();
-    for (const id of ['finalNic', 'finalAddress', 'finalPhone']) $(id).value = '';
+    for (const id of ['finalNic', 'finalAddress', 'finalEmail']) $(id).value = '';
     render();
 });
 function render(){
@@ -684,9 +691,10 @@ render();
  function eligible(job){return ['ready','completed'].includes(job.status);}
  function jobLabel(job){return [job.registration_number,job.customer_name,job.phone,job.job_number].filter(Boolean).join(' · ');}
  function billingLabel(job){return job.status==='completed'?'Completed — Not billed':job.status==='ready'?'Ready — Not billed':String(job.status||'').replaceAll('_',' ')+' — Not billed';}
- function clearCredit(){for(const id of ['finalNic','finalAddress','finalPhone','modalNic','modalAddress','modalPhone'])if($(id))$(id).value='';if($('isCreditSaleCheckbox'))$('isCreditSaleCheckbox').checked=false;if(typeof isCreditConfirming!=='undefined')isCreditConfirming=false;}
+ function clearCredit(){for(const id of ['finalNic','finalAddress','finalEmail','modalNic','modalAddress','modalEmail'])if($(id))$(id).value='';if($('isCreditSaleCheckbox'))$('isCreditSaleCheckbox').checked=false;if(typeof isCreditConfirming!=='undefined')isCreditConfirming=false;}
  let queueJobs={{ Illuminate\Support\Js::from($jobs) }},queueFilter='ready',lastJobs=[];
  confirmedJob=queueJobs.find(j=>String(j.id)===confirmedJobId)||null;
+ window.ccsR87SelectedJob=()=>confirmedJob&&String(confirmedJob.id)===$('jobPick').value?confirmedJob:null;
  function hideJobs(){ $('inlineJobDropdown').hidden=true;$('openJobPicker').setAttribute('aria-expanded','false'); }
  function showSelection(job=confirmedJob){
   const id=$('jobPick').value,option=$('jobPick').selectedOptions[0],box=$('v71SelectedCustomer');

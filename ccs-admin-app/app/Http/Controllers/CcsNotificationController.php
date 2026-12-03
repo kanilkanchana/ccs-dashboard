@@ -50,6 +50,21 @@ final class CcsNotificationController extends Controller
     public function configure(Request $r)
     {
         $this->owner($r);
+        // R97 uses the existing owner-protected POST route and a separate form.
+        if($r->input('r97_action')==='save_timing'){
+            $d=$r->validate([
+                'r97_status_minutes'=>'required|integer|min:0|max:59',
+                'r97_status_seconds'=>'required|integer|min:0|max:59',
+                'r97_invoice_minutes'=>'required|integer|min:0|max:59',
+                'r97_invoice_seconds'=>'required|integer|min:0|max:59',
+            ]);
+            return $this->respond(function()use($d){
+                $status=(int)$d['r97_status_minutes']*60+(int)$d['r97_status_seconds'];
+                $invoice=(int)$d['r97_invoice_minutes']*60+(int)$d['r97_invoice_seconds'];
+                app(CcsNotificationAutomation::class)->r97SaveTiming($status,$invoice);
+                return 'WhatsApp timing saved. Job status: '.$status.'s; invoice: '.$invoice.'s. Automation switches and event cursors unchanged.';
+            });
+        }
         $d=$r->validate(['channel'=>'required|in:whatsapp,email','enabled'=>'nullable|in:1','kinds'=>'nullable|array|max:5','kinds.*'=>'in:'.implode(',',CcsNotificationAutomation::KINDS),'confirm'=>'required|accepted']);
         return $this->respond(function()use($r,$d){
             app(CcsNotificationAutomation::class)->configure($d['channel'],$d['kinds']??[],$r->boolean('enabled'));

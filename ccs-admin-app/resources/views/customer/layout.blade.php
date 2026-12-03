@@ -69,6 +69,11 @@ if (/^\/(?:ccs|t)\/jobs(?:\/|$)/.test(window.location.pathname)) {
 </style>
 @endif
 
+<!-- CCS_R101_ICON BEGIN -->
+<link rel="icon" href="/favicon.ico" type="image/x-icon" sizes="any">
+<link rel="icon" href="/ccs-favicon.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+<!-- CCS_R101_ICON END -->
 </head><body class="{{ request()->routeIs('customer.home','customer.jobs.index','customer.warranty-page') ? 'ccs-r73-body' : '' }}"><main class="portal-wrap">@if(request()->routeIs('customer.home','customer.jobs.index','customer.warranty-page'))
 <a class="ccs-r73-skip" href="#ccs-r73-content" data-ccs-en="Skip to service records" data-ccs-si="සේවා වාර්තා වෙත යන්න">Skip to service records</a>
 <header class="ccs-r73-header">

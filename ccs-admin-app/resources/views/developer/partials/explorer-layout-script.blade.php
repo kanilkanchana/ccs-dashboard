@@ -1,4 +1,4 @@
-const layoutKey = 'ccs-explorer-layout-v1';
+const layoutKey = 'ccs-explorer-layout-r87';
 const recentOperations = [];
 let currentOperation = 'Ready';
 let activityOpen = true;
@@ -50,12 +50,27 @@ function mountExplorerLayout(root, signal) {
         sidebar.setAttribute('aria-valuenow', layout.sidebar);
         if (zoomLabel) zoomLabel.textContent = layout.zoom + '%';
         if (!headers.length) return;
-        const widths = layout.columns?.[key];
-        const sized = Array.isArray(widths) && widths.length === headers.length && widths.every(Number.isFinite);
-        grid.toggleAttribute('data-sized', sized);
-        grid.style.tableLayout = sized ? 'fixed' : '';
-        grid.style.width = sized ? widths.reduce((total, width) => total + width, 0) + 'px' : '';
-        [...cols.children].forEach((col, index) => { col.style.width = sized ? widths[index] + 'px' : ''; });
+        const savedWidths = layout.columns?.[key];
+        const defaults=headers.map(header=>{
+            const name=header.textContent.trim().toLowerCase();
+            if (/email|address|name|description|hash|key|notes|message/.test(name)) return 230;
+            if (/phone|whatsapp|_at|date|code|number|nic/.test(name)) return 160;
+            if (/^id\b|^actions/.test(name)) return 124;
+            return 150;
+        });
+        const widths=Array.isArray(savedWidths)&&savedWidths.length===headers.length&&savedWidths.every(Number.isFinite)?savedWidths.map(v=>cap(v,110,1200,150)):defaults;
+        const isData=Boolean(grid.querySelector('td[data-db-column]'));
+        const hidden=new Set(isData?(layout.hiddenColumns?.[root.dataset.dbTable]||[]):[]);
+        const names=headers.map((header,index)=>grid.tBodies[0]?.rows[0]?.cells[index]?.dataset.dbColumn||'');
+        const r92Params=new URLSearchParams(location.search);
+        const r92Focus=r92Params.has('exact_relation')?r92Params.get('r92_focus'):null;
+        const hide=names.map(name=>name&&hidden.has(name)&&name!==r92Focus);
+        if(hide.every(Boolean))hide.fill(false);
+        for(const row of grid.rows)if(row.cells.length===headers.length)[...row.cells].forEach((cell,index)=>{cell.style.display=hide[index]?'none':'';});
+        grid.setAttribute('data-sized','');
+        grid.style.tableLayout='fixed';
+        grid.style.width=widths.reduce((total,width,index)=>total+(hide[index]?0:width),0)+'px';
+        [...cols.children].forEach((col,index)=>{col.style.display=hide[index]?'none':'';col.style.width=hide[index]?'0px':widths[index]+'px';});
     }
     function resizeWith(handle, measure, update) {
         let drag = null;
@@ -91,11 +106,28 @@ function mountExplorerLayout(root, signal) {
         header.append(handle);
         resizeWith(handle, () => header.getBoundingClientRect().width, width => {
             const widths = headers.map(cell => cell.getBoundingClientRect().width);
-            widths[index] = cap(width, 48, 1200, 110);
+            widths[index] = cap(width, 110, 1200, 150);
             layout.columns = {...layout.columns, [key]: widths};
             render();
         });
     });
+    const tablePanel=root.querySelector('[data-r87-tables]'),tab=tablePanel?.querySelector('.r87-table-tab');
+    let pinned=Boolean(layout.tablesPinned);
+    const updatePin=()=>{root.classList.toggle('r87-tables-pinned',pinned);tab?.setAttribute('aria-pressed',String(pinned));};
+    tab?.addEventListener('click',()=>{pinned=!pinned;layout.tablesPinned=pinned;updatePin();save();},{signal});
+    updatePin();
+    if(grid)for(const cell of grid.querySelectorAll('td')){
+        if(!cell.querySelector('input,textarea,button')&&cell.textContent.trim()!=='[MASKED]')cell.title=cell.textContent.trim().slice(0,1000);
+    }
+    const hideButtons=[...root.querySelectorAll('[data-r87-hide-column]')];
+    const updateHideButtons=()=>{const hidden=layout.hiddenColumns?.[root.dataset.dbTable]||[];for(const b of hideButtons){const name=b.dataset.r87HideColumn;b.textContent=hidden.includes(name)?'Show in Data':'Hide in Data';b.setAttribute('aria-pressed',String(hidden.includes(name)));}};
+    for(const b of hideButtons)b.addEventListener('click',()=>{
+        const name=b.dataset.r87HideColumn,hidden=new Set(layout.hiddenColumns?.[root.dataset.dbTable]||[]);
+        if(hidden.has(name))hidden.delete(name);else{if(hidden.size>=hideButtons.length-1)return;hidden.add(name);}
+        layout.hiddenColumns={...layout.hiddenColumns,[root.dataset.dbTable]:[...hidden]};updateHideButtons();save();
+    },{signal});
+    updateHideButtons();
+    if(new URLSearchParams(location.search).has('r92_focus')) requestAnimationFrame(()=>{const target=root.querySelector('.r92-linked-cell');if(target){target.scrollIntoView({block:'nearest',inline:'center'});target.focus({preventScroll:true});}});
     activity.open = activityOpen;
     activity.addEventListener('toggle', () => { activityOpen = activity.open; }, {signal});
     render();
@@ -124,7 +156,7 @@ function mountExplorerLayout(root, signal) {
     const actions = {
         'zoom-in': () => { layout.zoom += 10; render(); save(); },
         'zoom-out': () => { layout.zoom -= 10; render(); save(); },
-        reset: () => { layout = {sidebar:280, zoom:100, columns:{}}; render(); save(); },
+        reset: () => { layout = {sidebar:280, zoom:100, columns:{}}; pinned=false;updatePin();updateHideButtons();render(); save(); },
         activity: () => { activity.open = !activity.open; },
         'find-table': () => root.querySelector('#db-table-search').focus(),
         find: () => root.querySelector('#db-find-button')?.click(),

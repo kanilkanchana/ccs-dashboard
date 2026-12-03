@@ -8,7 +8,7 @@ class CcsWebsiteContent {
  public function mediaRoot(): string { $web=dirname(base_path()).'/public_html/admin';return is_file($web.'/index.php')?$web.'/website-media':public_path('website-media'); }
  public function mediaUrl(string $path): string {return url('/website-media/'.$path);}
  public function rows(string $kind,bool $public=false){return DB::table('ccs_website_content')->where('kind',$kind)->whereRaw("COALESCE(json_extract(data, '$._ccs_deleted'), 0) = 0")->when($public,fn($q)=>$q->where('active',true))->orderBy('sort_order')->orderBy('id')->get()->map(function($r){$r->data=json_decode($r->data,true,32,JSON_THROW_ON_ERROR);return $r;});}
- public function publicData(): array {$out=[];foreach(self::KINDS as $kind=>$label)$out[$kind]=$this->rows($kind,true)->map(fn($r)=>array_merge($r->data,['id'=>$r->slug,'title'=>$r->title]))->values()->all();return $out;}
+ public function publicData(): array {$out=[];foreach(self::KINDS as $kind=>$label)$out[$kind]=($kind==='offers'&&!CcsFeaturesR87::on('website_offers')?collect():$this->rows($kind,true))->map(fn($r)=>array_merge($r->data,['id'=>$r->slug,'title'=>$r->title]))->values()->all();return $out;}
  public function safeUrl(?string $value,bool $required=false): string {$value=trim((string)$value);if($value===''){if($required)throw ValidationException::withMessages(['url'=>'Enter a URL.']);return '';}$p=parse_url($value);if(!$p||($p['scheme']??'')!=='https'||empty($p['host'])||isset($p['user'])||isset($p['pass']))throw ValidationException::withMessages(['url'=>'Use a complete HTTPS URL.']);return $value;}
  public function embed(string $platform,string $url): string {
   $url=$this->safeUrl($url,true);$p=parse_url($url);$host=strtolower($p['host']);$path=$p['path']??'';

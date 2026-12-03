@@ -130,6 +130,7 @@ $message="CCS Warranty ".$card['card_number']."\nCustomer: ".$entry->customer_na
 @endforelse
 </div><div class="r11-pagination">{{ $entries->links() }}</div></section>
 <dialog class="warranty-dialog editor-window" id="packagesDialog"><div class="dialog-head"><h2>{{ __('Warranty Packages') }}</h2><button type="button" data-close="packagesDialog">{{ __('Close') }}</button></div><p class="muted">{{ __('Default packages are prepared. Review once, then choose an approved package in Parts & Stock. Add a new package whenever terms differ.') }}</p>
+@if(request()->boolean('packages') && session('success'))<div class="notice success" role="status">{{ session('success') }}</div>@endif
 <style>
 @media screen {
 #packagesDialog {padding:0 16px 16px}
@@ -215,9 +216,7 @@ document.addEventListener('DOMContentLoaded', function () {
 <p class="muted">{{ __('Package approval is available to the designated owner account.') }}</p>
 @endif
 </dialog>
-<dialog class="warranty-dialog editor-window" id="newPackageDialog"><div class="dialog-head"><h2>{{ __('+ Add New Package') }}</h2><button type="button" data-close="newPackageDialog">{{ __('Close') }}</button></div><form method="POST" action="{{ route('ccs.warranties.rules.store') }}">
-@csrf
-<label>{{ __('Package Name') }}</label><input name="name" required maxlength="255" value="{{ old('name') }}"><label>{{ __('Category') }}</label><select name="category"><option value="hybrid_battery">{{ __('Hybrid Battery') }}</option><option value="abs">ABS</option><option value="other">{{ __('Other Service') }}</option></select><label>{{ __('Coverage Type') }}</label><select name="coverage_kind"><option value="standard">Other</option><option value="reconditioned_battery">Reconditioned battery</option><option value="new_battery">Brand-new battery</option><option value="module">Module</option><option value="abs">ABS</option><option value="no_warranty">No warranty</option></select><div class="warranty-row"><div><label>{{ __('Duration (months)') }}</label><input name="duration_months" type="number" min="0" max="120"></div><div><label>{{ __('Distance (km)') }}</label><input name="distance_km" type="number" min="0" max="1000000"></div></div><label>{{ __('Included Free Services') }}</label><input name="free_service_count" type="number" min="0" max="20" value="0"><label>{{ __('Warranty Limit Basis') }}</label><select name="limit_basis" required><option value="">{{ __('Choose confirmed rule') }}</option><option value="time_first">{{ __('Time based') }}</option><option value="distance_first">{{ __('Distance based') }}</option><option value="whichever_first">{{ __('Whichever comes first') }}</option><option value="custom">{{ __('Custom - explain in conditions') }}</option></select><label>{{ __('Conditions / Exclusions') }}</label><textarea name="terms" required maxlength="5000"></textarea><div class="editor-footer"><button type="submit">{{ __('Save Package Draft') }}</button></div></form></dialog>
+@include('ccs.partials.r94-warranty-draft')
 @if($canApprove)
 @foreach($rules as $rule)
 <dialog class="warranty-dialog editor-window" id="editPackage{{ $rule->id }}"><div class="dialog-head"><h2>{{ __('Edit Package Details') }} · {{ $rule->name }}</h2><button type="button" data-close="editPackage{{ $rule->id }}">{{ __('Close') }}</button></div><form method="POST" action="{{ route('ccs.warranties.rules.update',$rule->id) }}">
@@ -276,7 +275,7 @@ $('manualWarrantyCustomer').addEventListener('change',async()=>{
 });
 document.querySelectorAll('[data-warranty-part]').forEach(button=>button.addEventListener('click',()=>{jobs.value=button.dataset.warrantyJob;jobs.onchange();fillParts(button.dataset.warrantyPart);partSelect.onchange();$('manualWarrantyDialog').showModal();}));
 const packageEditor={{ Illuminate\Support\Js::from((int)old('package_editor_id',0)) }};if(packageEditor&&$('editPackage'+packageEditor))$('editPackage'+packageEditor).showModal();
-const openPackages={{ Illuminate\Support\Js::from(request()->boolean('packages') || (bool)old('name')) }};if(openPackages&&!packageEditor){if({{ Illuminate\Support\Js::from((bool)old('name')) }})$('newPackageDialog').showModal();else $('packagesDialog').showModal();}
+const r94DraftFailed={{ Illuminate\Support\Js::from((bool)old('r94_package_draft')) }};const openPackages={{ Illuminate\Support\Js::from(request()->boolean('packages') || (bool)old('name')) }}||r94DraftFailed;if(openPackages&&!packageEditor){if(r94DraftFailed){if(!$('newPackageDialog').open)$('newPackageDialog').showModal();}else if(!$('packagesDialog').open)$('packagesDialog').showModal();}
 const openManual={{ Illuminate\Support\Js::from((bool)old('repair_job_id')) }};if(openManual&&!openPackages)$('manualWarrantyDialog').showModal();
 })();
 </script>

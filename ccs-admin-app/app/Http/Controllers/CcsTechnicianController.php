@@ -14,6 +14,7 @@ class CcsTechnicianController extends Controller {
  public function update(Request $request,int $id){
   $data=$request->validate(['status'=>['required',Rule::in(self::STATUSES)],'technician_id'=>'nullable|integer|min:1','technician_name'=>'nullable|string|max:150','diagnosis'=>'nullable|string|max:5000','parts_notes'=>'nullable|string|max:3000']);
   $statusChanged = DB::transaction(function()use($request,$id,$data){$job=DB::table('repair_jobs')->where('id',$id)->whereNull('deleted_at')->lockForUpdate()->first();abort_unless($job&&!in_array($job->status,['delivered','closed'],true),404);
+   if($job->status==='completed'&&$data['status']!=='completed')throw \Illuminate\Validation\ValidationException::withMessages(['status'=>'Completed job status is locked.']);
    $updates=['status'=>$data['status'],'updated_at'=>now(),'completed_at'=>in_array($data['status'],['ready','completed'],true)?($job->completed_at??now()):null];foreach(['diagnosis','parts_notes'] as $key)if(array_key_exists($key,$data))$updates[$key]=$data[$key];
    if(array_key_exists('technician_id',$data)){$tech=empty($data['technician_id'])?null:DB::table('users')->where('id',$data['technician_id'])->where('ccs_active',true)->where('ccs_role','technician')->first(['id','name']);abort_if(!empty($data['technician_id'])&&!$tech,422,'Choose an active technician.');$updates['assigned_user_id']=$tech->id??null;$updates['technician_name']=$tech->name??null;}
    if (array_key_exists('technician_name', $data)) {

@@ -789,6 +789,12 @@
         @media (prefers-reduced-motion: reduce) { .ambient-orb,.login-wrapper { animation: none; } .visual-panel-img { transition:none; } }
         @media (max-width: 370px) { .settings-popover { width:min(285px,calc(100vw - 48px)); } .form-panel{padding:1.2rem;} }
     </style>
+    @include('ccs.partials.r89-pwa-head')
+<!-- CCS_R101_ICON BEGIN -->
+<link rel="icon" href="/favicon.ico" type="image/x-icon" sizes="any">
+<link rel="icon" href="/ccs-favicon.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+<!-- CCS_R101_ICON END -->
 </head>
 <body>
     <!-- Animated Mechanical Gears & Hybrid Glow Layer over Original Background -->
@@ -802,12 +808,7 @@
         <section class="login-card" aria-label="CCS Solutions Workshop Admin Login">
             <!-- Left Panel: Sleek Car Visual Photo & Hybrid Telemetry -->
             <div class="visual-panel">
-                <img
-                    src="https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=900&q=80"
-                    alt="Hybrid Vehicle Service"
-                    class="visual-panel-img"
-                    referrerpolicy="no-referrer" onerror="this.onerror=null;this.style.display='none';"
-                >
+                @include('ccs.partials.r89-login-slides')
                 <div class="visual-panel-overlay"></div>
 
                 <div class="visual-top-badge">
@@ -873,7 +874,11 @@
                                 </div>
                                 <div class="diag-row">
                                     <span class="diag-key">Device Model</span>
-                                    <span class="diag-val gold" id="diag-model">Detecting...</span>
+                                    <span class="diag-val" id="diag-model">Detecting...</span>
+                                </div>
+                                <div class="diag-row">
+                                    <span class="diag-key">Graphics / GPU</span>
+                                    <span class="diag-val gold" id="diag-gpu">Detecting...</span>
                                 </div>
                             </div>
 
@@ -891,6 +896,9 @@
                                 </svg>
                                 <span>Windows POS App Setup</span>
                             </button>
+                            <button type="button" class="win-setup-btn" data-r89-install hidden>Install CCS App / Add to Home Screen</button>
+                            <span data-r89-installed hidden style="font-size:11px;color:#86efac">CCS App is installed</span>
+                            <span data-r89-install-status style="font-size:11px;color:#94a3b8" role="status"></span>
                         </div>
                     </div>
                 </div>
@@ -1158,7 +1166,7 @@
                     const cleaned = renderer
                         .replace(/ANGLE \(|, Direct3D.*|\)|OpenGL Engine|Apple GPU/gi, '')
                         .trim();
-                    return cleaned.length > 28 ? cleaned.slice(0, 28) + '…' : cleaned;
+                    return cleaned;
                 } catch (e) {
                     return '';
                 }
@@ -1182,18 +1190,18 @@
                 } else if (/iPad|Macintosh/i.test(ua) && navigator.maxTouchPoints > 1) {
                     osStr = 'iPadOS';
                     deviceType = 'POS Tablet';
-                    modelStr = 'Apple iPad';
+                    modelStr = 'iPad (exact model not shared)';
                 } else if (/iPhone/i.test(ua)) {
                     osStr = 'iOS';
                     deviceType = 'Mobile Terminal';
-                    modelStr = 'Apple iPhone';
+                    modelStr = 'iPhone (exact model not shared)';
                 } else if (/Windows NT 10\.0/i.test(ua)) {
                     osStr = 'Windows 10/11';
                     deviceType = 'Workstation PC';
                 } else if (/Mac OS X/i.test(ua)) {
                     osStr = 'macOS';
                     deviceType = 'Mac Workstation';
-                    modelStr = 'Apple Mac';
+                    modelStr = 'Mac (exact model not shared)';
                 } else if (/Linux/i.test(ua)) {
                     osStr = 'Linux';
                     deviceType = 'Linux Terminal';
@@ -1219,16 +1227,14 @@
                     }
                 }
 
-                if (!modelStr) {
-                    const gpu = getHardwareRenderer();
-                    const cores = navigator.hardwareConcurrency ? `${navigator.hardwareConcurrency}-Core` : '';
-                    modelStr = gpu || `${osStr} (${cores || 'POS Terminal'})`;
-                }
+                const gpu = getHardwareRenderer() || 'Not shared by browser';
+                if (!modelStr) modelStr = 'Not shared by browser';
 
                 return {
                     browser: browserStr,
                     device: `${deviceType} (${osStr})`,
-                    model: modelStr
+                    model: modelStr,
+                    gpu: gpu
                 };
             }
 
@@ -1242,11 +1248,14 @@
                 diagBrowser.textContent = info.browser;
                 diagDevice.textContent = info.device;
                 diagModel.textContent = info.model;
+                diagModel.title = info.model;
+                const gpuField = document.getElementById('diag-gpu');
+                if (gpuField) { gpuField.textContent = info.gpu; gpuField.title = info.gpu; }
 
                 clearTimeout(optTimer);
                 optTimer = setTimeout(() => {
                     optSpinner.style.display = 'none';
-                    optStatusTitle.textContent = `${t.optimizedFor} ${info.model}`;
+                    optStatusTitle.textContent = `${info.device} · ${info.gpu}`;
                     optStatusSub.textContent = `${info.browser} • Ready for POS`;
                 }, 650);
             }

@@ -29,6 +29,11 @@ $ccsTouch = false;
 @include('ccs.partials.r64-smart-sync')
 
 @include('ccs.partials.r65-settings-style')
+<!-- CCS_R101_ICON BEGIN -->
+<link rel="icon" href="/favicon.ico" type="image/x-icon" sizes="any">
+<link rel="icon" href="/ccs-favicon.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+<!-- CCS_R101_ICON END -->
 </head>
 <body class="@yield('body-class')">
   <div class="wrap">

@@ -65,6 +65,6 @@ final class CcsRegisteredPos
         }
         return $q->orderByRaw("CASE WHEN j.status IN ('ready','completed') THEN 0 ELSE 1 END")
             ->orderBy('c.name')->orderBy('v.registration_number')->orderByDesc('j.id')->limit(max(1,min(100,$limit)))
-            ->get(['j.id','j.job_number','j.status','j.service_type','j.created_at','v.id as vehicle_id','v.registration_number','v.make','v.model','c.id as customer_id','c.customer_code','c.name as customer_name','c.phone']);
+            ->get(['j.id','j.job_number','j.status','j.service_type','j.created_at','v.id as vehicle_id','v.registration_number','v.make','v.model','c.id as customer_id','c.customer_code','c.name as customer_name','c.phone','c.nic','c.email','c.address']);
     }
 }

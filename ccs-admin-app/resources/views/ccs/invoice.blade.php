@@ -232,9 +232,30 @@ $runningPaidCents+=(int)round((float)$receipt->amount_lkr*100);
  <input type="hidden" name="r21_{{ $r21Ch }}_contact" value="{{ $r21Opt['contact'] }}">
  <label><input type="checkbox" name="r21_{{ $r21Ch }}_consent" value="1"> Customer confirms {{ $r21Opt['contact'] }} and agrees to {{ $r21Ch==='email'?'invoice emails':'WhatsApp workshop notifications' }}.</label>
  @elseif($r21Opt['allowed'])
- <p class="bill-note" style="margin:0">{{ ucfirst($r21Ch) }}: consent saved · {{ $r21Opt['automatic']?'Automatic ON':'Automatic OFF' }}</p>
+ <p class="bill-note" style="margin:0">{{ ucfirst($r21Ch) }}: consent saved @if($r21Ch==='email')· {{ $r21Opt['automatic']?'Automatic ON':'Automatic OFF' }}@endif</p>
  @endif
  @endforeach
+ <div class="r88-wa-actions" id="r88-whatsapp-delivery">
+  <input type="hidden" name="r88_whatsapp_auto" value="0">
+  <label class="r88-switch-label" for="r88-whatsapp-auto">
+   <input id="r88-whatsapp-auto" type="checkbox" role="switch" name="r88_whatsapp_auto" value="1" @checked((string)old('r88_whatsapp_auto','1')==='1')>
+   <span class="r88-switch-track" aria-hidden="true"></span>
+   <span><strong>WhatsApp Auto Send</strong><small class="r88-switch-state"><span class="r88-on">ON</span><span class="r88-off">OFF</span></small></span>
+  </label>
+  <button type="button" id="r88-manual-mode" class="r88-manual-btn">Manual Send</button>
+ </div>
+ <p class="bill-note r88-helper" id="r88-wa-help" role="status">ON by default for every invoice. Finalize first; manual sending is available afterwards.</p>
+ @if(!$r21['channels']['whatsapp']['automatic'])<p class="bill-note r88-helper">Global invoice WhatsApp automation is OFF. Automatic delivery still requires the owner settings.</p>@endif
+ <script>
+ (()=>{
+   const control=document.getElementById('r88-whatsapp-auto'),manual=document.getElementById('r88-manual-mode'),help=document.getElementById('r88-wa-help');
+   if(!control||!manual||!help)return;
+   const sync=()=>{help.textContent=control.checked?'Automatic delivery after finalization, subject to consent and notification settings.':'Automatic invoice delivery is OFF. Finalize the invoice, then use Manual Send.';};
+   control.addEventListener('change',sync);
+   manual.addEventListener('click',()=>{control.checked=false;sync();});
+   window.addEventListener('pageshow',sync);sync();
+ })();
+ </script>
 </div>
 @endif
 
