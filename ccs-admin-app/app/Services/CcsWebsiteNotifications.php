@@ -9,7 +9,7 @@ class CcsWebsiteNotifications
     private function pending($user)
     {
         if (!$user || !Schema::hasTable('ccs_website_requests') || !Route::has('ccs.website.show')
-            || !in_array(app(CcsAdministration::class)->role($user), ['owner','manager','legacy','cashier'], true)) {
+            || !app(CcsAdministration::class)->can($user,'ccs.website.index')) {
             return null;
         }
         return DB::table('ccs_website_requests')->where('status', 'new')->whereNull('customer_id')->whereNull('repair_job_id');

@@ -17,7 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
 
         // Redirect guests to the CCS admin login page
-        $middleware->redirectGuestsTo('/ccs/login');
+        $middleware->redirectGuestsTo('/');
 
         $middleware->web(append: [
             HandleInertiaRequests::class,

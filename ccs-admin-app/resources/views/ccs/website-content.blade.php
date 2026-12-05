@@ -22,7 +22,17 @@ $latest = $rows->max('updated_at');
 <div><small>{{ __('Disabled') }}</small><strong>{{ $rows->count() - $activeCount }}</strong><small>Hidden from the website</small></div>
 <div><small>Last Updated</small><strong>{{ $latest ? \Illuminate\Support\Carbon::parse($latest)->format('M j, Y') : '—' }}</strong><small>Most recent change</small></div>
 </section>
-<nav class="cms-tabs" aria-label="Website content categories">@foreach($kinds as $key=>$label)<a href="{{ route('ccs.website.content',['kind'=>$key]) }}" @if($key===$kind) aria-current="page" @endif>{{ $key === 'ads' ? 'All Ads'.($kind === 'ads' ? ' ('.$rows->count().')' : '') : $label }}</a>@endforeach</nav>
+<nav class="cms-tabs" aria-label="Website content categories">@foreach($kinds as $key=>$label)<a href="{{ route('ccs.website.content',['kind'=>$key]) }}" @if($key===$kind) aria-current="page" @endif>{{ $key === 'ads' ? 'All Ads'.($kind === 'ads' ? ' ('.$rows->count().')' : '') : $label }}</a>@endforeach
+{{-- CCS_UI_CMS_R1_EFFECTS_TAB BEGIN --}}
+@if(auth()->user() && app(\App\Services\CcsAdministration::class)->owner(auth()->user()))
+    @if(\Illuminate\Support\Facades\Route::has('ccs.website.content.effects'))
+        <a href="{{ url('/ccs/website-content/effects') }}">{{ __('Effects') }}</a>
+    @else
+        <span class="muted" title="Effects route is not registered">{{ __('Effects unavailable') }}</span>
+    @endif
+@endif
+{{-- CCS_UI_CMS_R1_EFFECTS_TAB END --}}
+</nav>
 @if($kind==='videos')
 <div class="actions" style="margin:0 0 10px">
     <a class="btn" href="{{ route('ccs.website.content',['kind'=>'videos','new'=>1]) }}#content-form">Add Video by URL</a>

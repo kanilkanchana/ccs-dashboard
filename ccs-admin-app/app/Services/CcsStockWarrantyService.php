@@ -15,14 +15,16 @@ class CcsStockWarrantyService
  public function issueInvoice(int $invoiceId,int $userId,?int $onlyItemId=null): void {
   $invoice=DB::table('invoices')->where('id',$invoiceId)->lockForUpdate()->first();
   if(!$invoice||!in_array($invoice->status,['issued','partially_paid','paid'],true))return;
-  $job=DB::table('repair_jobs as j')->join('vehicles as v','v.id','=','j.vehicle_id')->join('customers as c','c.id','=','v.customer_id')->where('j.id',$invoice->repair_job_id)->whereNull('j.deleted_at')->whereNull('v.deleted_at')->whereNull('c.deleted_at')->first(['j.id','j.mileage_at_service_km']);
+  $job=DB::table('repair_jobs as j')->join('vehicles as v','v.id','=','j.vehicle_id')->join('customers as c','c.id','=','v.customer_id')->where('j.id',$invoice->repair_job_id)->whereNull('j.deleted_at')->whereNull('v.deleted_at')->whereNull('c.deleted_at')->first(['j.id','j.mileage_at_service_km','j.is_system_walkin']);
   if(!$job)throw ValidationException::withMessages(['stock'=>'The invoice vehicle/customer is no longer available.']);
   $start=Carbon::parse($invoice->issued_at??now())->startOfDay();
   foreach(DB::table('invoice_items')->where('invoice_id',$invoiceId)->whereNotNull('sale_warranty_snapshot')->when($onlyItemId!==null,fn($q)=>$q->where('id',$onlyItemId))->get() as $item){
    if(DB::table('warranties')->where('stock_sale_item_id',$item->id)->exists())continue;
    $terms=json_decode($item->sale_warranty_snapshot,true);
    if(!is_array($terms)||!$item->sale_warranty_rule_id)throw ValidationException::withMessages(['stock'=>'Invalid saved warranty package. Contact the owner.']);
-   $months=(int)($terms['duration_months']??0);$distance=(int)($terms['distance_km']??0);$base=$job->mileage_at_service_km;
+   // CCS_COUNTER_CHECKOUT_R3_STOCK_WARRANTY: a shared counter anchor never supplies a vehicle's mileage.
+   if($job->is_system_walkin&&(int)($terms['free_service_count']??0)>0)throw ValidationException::withMessages(['stock'=>'Vehicle free-service packages require a real Registered / Job sale.']);
+   $months=(int)($terms['duration_months']??0);$distance=(int)($terms['distance_km']??0);$base=$job->is_system_walkin?null:$job->mileage_at_service_km;
    $pending=$distance>0 && $base===null;
    $terms=array_merge($terms,['warranty_type'=>trim((string)$item->serial_number)!==''?'serial':'item','covered_serial'=>$item->serial_number,'covered_description'=>$item->description,'battery_year'=>$item->item_year,'quantity'=>$item->quantity,
     'starting_mileage_km'=>$base,'provisional'=>$pending,'approval_pending_reason'=>$pending?'Starting mileage is required.':null,'issued_from'=>'stock_sale',

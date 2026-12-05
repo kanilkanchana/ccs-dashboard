@@ -2,9 +2,9 @@
     $screen = request()->query('screen','overview'); // CCS_R68_STOCK_NAV; CCS_R69_STOCK_NAV
     $groups = [
       ['DASHBOARD', [['ccs.dashboard','Overview','dash',['ccs.dashboard'],['screen'=>'overview']], ['ccs.dashboard','Charts','chart',['ccs.dashboard'],['screen'=>'charts']], ['ccs.website.content','Website Content','globe',['ccs.website.content*','ccs.website.facebook.*'],[]], ['ccs.website.index','Website Requests','portal',['ccs.website.index','ccs.website.show'],[]]]],
-      ['OPERATIONS', [['ccs.jobs','Job Cards','jobs',['ccs.jobs*'],[]]]],
-      ['SALES', [['ccs.pos','POS','pos',['ccs.pos'],[]], ['ccs.payments.index','Credit & Sales','money',['ccs.credit.ledger','ccs.purchases','ccs.invoice-items.*','ccs.payments.*','ccs.invoices.*'],[]]]],
       ['CUSTOMERS', [['ccs.customers','Customers','users',['ccs.customers*'],[]], ['ccs.vehicles.index','Vehicles','car',['ccs.vehicles.*'],[]]]],
+      ['OPERATIONS', [['ccs.jobs','Job Cards','jobs',['ccs.jobs*'],[]], ['ccs.payments.index','Credit & Sales','money',['ccs.credit.ledger','ccs.purchases','ccs.invoice-items.*','ccs.payments.*','ccs.invoices.*'],[]]]],
+      ['SALES', [['ccs.pos','POS','pos',['ccs.pos'],[]]]],
       ['WORKSHOP', [['ccs.stock','Stocks','box',['ccs.stock*','t.stock*'],[]], ['ccs.warranties','Warranty','shield',['ccs.warranties*'],[]], ['ccs.settings.users','Staff','users',['ccs.settings.users'],[]], ['ccs.settings.audit','Audit Log','chart',['ccs.settings.audit'],[]]]],
     ];
 @endphp

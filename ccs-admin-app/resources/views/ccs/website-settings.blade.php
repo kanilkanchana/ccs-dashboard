@@ -48,7 +48,16 @@
 </style>
 <div class="wc25">
     <header class="wc25-head"><div><h1>{{ __('Website Connection') }}</h1><p class="wc25-muted">{{ __('Manage the websites allowed to connect to your dashboard.') }}</p></div><a class="wc25-btn" href="{{ route('ccs.website.index',['ccs_settings'=>'1']) }}">{{ __('Website Requests') }}</a></header>
-    @if(!$ready)<section class="wc25-card"><p>{{ __('Run the website migration before saving.') }}</p></section>
+    
+{{-- CCS_UI_CMS_R1_EFFECTS_LINK BEGIN --}}
+@if(auth()->user() && app(\App\Services\CcsAdministration::class)->owner(auth()->user()))
+    @if(\Illuminate\Support\Facades\Route::has('ccs.website.content.effects'))
+        <div class="wc25-actions"><a class="wc25-btn" href="{{ url('/ccs/website-content/effects') }}">{{ __('Manage seasonal effects in Website Content') }}</a></div>
+    @endif
+@endif
+{{-- CCS_UI_CMS_R1_EFFECTS_LINK END --}}
+
+@if(!$ready)<section class="wc25-card"><p>{{ __('Run the website migration before saving.') }}</p></section>
     @else
     @php
         $activeOrigins = $values['origins'];

@@ -202,6 +202,33 @@
     ['eye',/^(view\b|open\b|preview\b|review\b|බලන්න)/u]
   ];
   function iconFor(label){for(const [icon,re] of rules){if(re.test(label))return icon;}return '';}
+  // CCS_UI_CMS_R1_GLYPH_CLEANUP: keep one theme icon; strip redundant label-edge glyphs only.
+  function cleanActionGlyphs(el){
+    const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT,{
+      acceptNode(node){
+        const parent=node.parentElement;
+        if(!parent||parent.closest('svg,img,i,[data-icon],[class*="icon"],.ico,script,style,input,select,textarea,[contenteditable=true]'))return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
+    const raw=nodes.map(n=>n.nodeValue||'').join('');
+    // Only decorative markers bordering a real word. Keep +10, C++, math and icon-only buttons.
+    const lead=raw.match(/^\s*(?:[+\u2190\u2192\u2197\u2039\u203a]\s*)+(?=\p{L})/u);
+    const rest=lead?raw.slice(lead[0].length):raw;
+    const tail=rest.match(/\s*(?:[\u2190\u2192\u2197\u2039\u203a]\s*)+$/u);
+    const clean=tail?rest.slice(0,-tail[0].length):rest;
+    if(!/\p{L}/u.test(clean)||(!lead&&!tail))return;
+    // Do not strip the external-link indicator of a new-tab link.
+    const cutStart=lead?lead[0].length:0;
+    const cutEnd=tail&&el.getAttribute('target')!=='_blank'?raw.length-tail[0].length:raw.length;
+    let offset=0;
+    for(const n of nodes){const value=n.nodeValue||'',end=offset+value.length;
+      const replacement=value.slice(Math.min(value.length,Math.max(0,cutStart-offset)),Math.min(value.length,Math.max(0,cutEnd-offset)));
+      if(replacement!==value)n.nodeValue=replacement;
+      offset=end;
+    }
+  }
   function enhance(el){
     if(!(el instanceof Element)||!el.matches(selector))return;
     const label=normalize(el.textContent);
@@ -216,6 +243,7 @@
     if(el.getAttribute('data-ccs-r40-action')!=='1')el.setAttribute('data-ccs-r40-action','1');
     const fallback=el.tagName==='A'?'right':(el.type==='submit'?'check':'');
     const icon=hasExistingIcon?'':(known||(!label?'':fallback));
+    if(icon||hasExistingIcon)cleanActionGlyphs(el);
     if(icon){if(el.getAttribute('data-ccs-r40-icon')!==icon)el.setAttribute('data-ccs-r40-icon',icon);}
     else el.removeAttribute('data-ccs-r40-icon');
   }
@@ -380,7 +408,20 @@ window.addEventListener('storage',e=>{if(e.key===key){saved=load();apply(saved);
         @include('ccs.partials.v2-topbar')
 
         <div class="content">
-            @if(session('success'))<div class="notice" role="status">{{ session('success') }}</div>@endif
+            @if(session('success'))
+            <div class="notice" role="status" @if(session('ccs_r102_theme_notice')) data-ccs-r102-theme-notice @endif>{{ session('success') }}</div>
+            @if(session('ccs_r102_theme_notice'))
+            <script id="ccs-r102-theme-notice-timer">
+            (() => {
+                const notice = document.querySelector('[data-ccs-r102-theme-notice]');
+                if (!notice) return;
+                const dismiss = () => window.setTimeout(() => notice.remove(), 3000);
+                if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', dismiss, {once:true});
+                else dismiss();
+            })();
+            </script>
+            @endif
+            @endif
             @if($errors->any())<div id="ccsValidationErrors" class="notice danger" role="alert"><strong>{{ __('Please correct:') }}</strong><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
             {{-- R47: Settings context is explicit in the URL, never stored globally. --}}
 @php

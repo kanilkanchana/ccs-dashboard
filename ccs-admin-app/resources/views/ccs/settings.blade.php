@@ -24,7 +24,7 @@ html[data-ccs-theme=light] .settings-nav,html[data-ccs-theme=light] .settings-ma
 <a href="{{ route('ccs.settings.audit',['ccs_settings'=>'1']) }}"><span class="settings-icon">☷</span>Audit Log</a>
 <a href="{{ route('ccs.settings.backups') }}"><span class="settings-icon">▣</span>Backup &amp; Restore</a>
 </div>
-<details class="r19-setting-group" id="r19-security-nav"><summary>Security</summary><a href="#settings-security" data-settings-tab="settings-security">Owner Password &amp; Security</a></details>
+<details class="r19-setting-group" id="r19-security-nav"><summary>Security</summary><a href="#settings-security" data-settings-tab="settings-security">Owner Account &amp; Security</a></details>
 @endif
 <details class="r19-setting-group" id="r19-system-nav"><summary>System</summary>
 <a href="#settings-smart-sync" data-settings-tab="settings-smart-sync">Smart Syncing</a>
@@ -80,12 +80,51 @@ html[data-ccs-theme=light] .settings-nav,html[data-ccs-theme=light] .settings-ma
 @endforeach
 </select><div class="settings-inline-actions"><button>{{ __('Save Input Method') }}</button><button type="button" class="secondary" data-open-phonetic-guide>{{ __('View Phonetic Guide') }}</button></div></form><label for="input-practice">{{ __('Typing practice') }}</label><input id="input-practice" type="text" data-sinhala-input="true" autocomplete="off" placeholder="ka · kA · kAa · kya"><p class="muted">{{ __('Serials, barcodes, passwords, phone numbers and amounts stay in English. Use English mode for scanner searches.') }}</p></section>
 <section class="card" id="settings-security" data-settings-pane><h2>{{ __('Security') }}</h2><p>{{ __('Login attempts are limited. Disabled accounts and revoked sessions cannot access staff pages.') }}</p>@if($owner)
-<form method="POST" data-ccs-native-submit action="{{ route('ccs.settings.owner-password') }}" class="r19-password-form">@csrf
-<h3>Change Owner Password</h3><p class="muted">Enter your current password. Other sessions will be revoked.</p>
-<label>Current password<input type="password" name="current_password" autocomplete="current-password" required></label>
-<label>New password<input type="password" name="password" autocomplete="new-password" minlength="12" required></label>
-<label>Confirm password<input type="password" name="password_confirmation" autocomplete="new-password" minlength="12" required></label>
-<button type="submit" class="btn primary">Change password</button></form>
+<div class="ccs-owner-r4" aria-label="Owner account settings">
+<style>
+#ccsPageContent .settings-main .r19-password-form.ccs-owner-r4-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;margin:12px 0;padding:18px;border-radius:12px;align-items:end}
+#ccsPageContent .settings-main .ccs-owner-r4-form[data-owner-section="email"],#ccsPageContent .settings-main .ccs-owner-r4-form[data-owner-section="password"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+#ccsPageContent .ccs-owner-r4-form :is(h3,p,.ccs-owner-r4-actions){grid-column:1/-1;margin:0;justify-self:stretch}
+#ccsPageContent .ccs-owner-r4-form h3{font-size:16px;line-height:1.4}
+#ccsPageContent .ccs-owner-r4-form p{font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+#ccsPageContent .ccs-owner-r4-form label{min-width:0;margin:0;display:grid;gap:7px}
+#ccsPageContent .ccs-owner-r4-form input{width:100%;min-width:0;box-sizing:border-box;min-height:42px}
+#ccsPageContent .ccs-owner-r4-actions{padding-top:4px;display:flex;justify-content:flex-start}
+#ccsPageContent .ccs-owner-r4-actions button{min-height:42px;white-space:normal}
+@media(max-width:850px){#ccsPageContent .settings-main .r19-password-form.ccs-owner-r4-form[data-owner-section]{grid-template-columns:minmax(0,1fr)}}
+</style>
+<h3>Owner Account</h3>
+<p class="muted">Manage each setting separately. Your owner role and account history stay the same.</p>
+<form method="POST" data-ccs-native-submit action="{{ route('ccs.settings.owner-password') }}" class="r19-password-form ccs-owner-r4-form" data-owner-section="name">@csrf
+<input type="hidden" name="owner_action" value="name">
+<h3>1. Display Name</h3>
+<p class="muted">Change the name shown in the admin panel. Your login email and password will not change.</p>
+<label for="ccs-r4-owner-name">Display name (username)<input id="ccs-r4-owner-name" type="text" name="owner_name" value="{{ old('owner_name',auth('web')->user()->name) }}" maxlength="150" autocomplete="name" required></label>
+<label for="ccs-r4-name-password">Current password<input id="ccs-r4-name-password" type="password" name="current_password" autocomplete="current-password" required></label>
+<div class="ccs-owner-r4-actions"><button type="submit" class="btn primary">Save Display Name</button></div>
+</form>
+<form method="POST" data-ccs-native-submit action="{{ route('ccs.settings.owner-password') }}" class="r19-password-form ccs-owner-r4-form" data-owner-section="email">@csrf
+<input type="hidden" name="owner_action" value="email">
+<h3>2. Change Login Email</h3>
+<p class="muted">Current login: <strong>{{ auth('web')->user()->email }}</strong></p>
+<label for="ccs-r4-owner-email">New login email<input id="ccs-r4-owner-email" type="email" name="owner_email" value="{{ old('owner_email') }}" maxlength="255" autocomplete="off" required></label>
+<label for="ccs-r4-confirm-email">Confirm new email<input id="ccs-r4-confirm-email" type="email" name="owner_email_confirmation" value="{{ old('owner_email_confirmation') }}" maxlength="255" autocomplete="off" required></label>
+<label for="ccs-r4-email-password">Current password<input id="ccs-r4-email-password" type="password" name="current_password" autocomplete="current-password" required></label>
+<p class="muted">Use an email you control. A deleted, disabled staff account's email can be released without deleting its history. Active or protected accounts cannot be changed. Your password stays the same.</p>
+<div class="ccs-owner-r4-actions"><button type="submit" class="btn primary">Change Email</button></div>
+</form>
+<form method="POST" data-ccs-native-submit action="{{ route('ccs.settings.owner-password') }}" class="r19-password-form ccs-owner-r4-form" data-owner-section="password">@csrf
+<input type="hidden" name="owner_action" value="password">
+<h3>3. Change Password</h3>
+<p class="muted">Your display name and login email will not change.</p>
+<label for="ccs-r4-current-password">Current password<input id="ccs-r4-current-password" type="password" name="current_password" autocomplete="current-password" required></label>
+<label for="ccs-r4-new-password">New password<input id="ccs-r4-new-password" type="password" name="password" minlength="6" maxlength="128" autocomplete="new-password" required></label>
+<label for="ccs-r4-confirm-password">Confirm new password<input id="ccs-r4-confirm-password" type="password" name="password_confirmation" minlength="6" maxlength="128" autocomplete="new-password" required></label>
+<p class="muted">Minimum 6 characters. A longer, unique password is recommended for the owner account.</p>
+<div class="ccs-owner-r4-actions"><button type="submit" class="btn primary">Change Password</button></div>
+</form>
+<p class="muted">For security, saving a change revokes other active sessions.</p>
+</div>
 @endif
 @if($owner)
 <form method="POST" data-ccs-native-submit action="{{ route('ccs.settings.security') }}">@csrf<label>{{ __('Automatic Logout After Inactivity (minutes)') }}<input name="idle_minutes" type="number" min="15" max="240" required value="{{ $idle }}"></label><button>{{ __('Save Security') }}</button></form>
@@ -130,7 +169,7 @@ html[data-ccs-theme=light] .settings-nav,html[data-ccs-theme=light] .settings-ma
  const prefIds=['settings-scanner','settings-printing','settings-notifications'];
  function activate(id){if(id!=='settings-management'&&!tabs.some(tab=>tab.dataset.settingsTab===id))id='settings-management';panes.forEach(pane=>{pane.hidden=pane.id!==id;});prefs.hidden=!prefIds.includes(id);if(prefIds.includes(id)){prefs.dataset.r65Active=id;const h=document.getElementById('r65PreferencesTitle');const t=tabs.find(tab=>tab.dataset.settingsTab===id);if(h&&t)h.textContent=t.textContent.trim();}else delete prefs.dataset.r65Active;tabs.forEach(tab=>{const active=tab.dataset.settingsTab===id;tab.classList.toggle('is-active',active);if(active){tab.setAttribute('aria-current','page');const group=tab.closest('details');if(group)group.open=true;}else tab.removeAttribute('aria-current');});return id;}
  main.classList.remove('settings-nojs');
- const passwordError = {{ \Illuminate\Support\Js::from($errors->has('current_password') || $errors->has('password')) }};
+ const passwordError = {{ \Illuminate\Support\Js::from($errors->has('current_password') || $errors->has('password') || $errors->has('password_confirmation') || $errors->has('owner_name') || $errors->has('owner_email') || $errors->has('owner_email_confirmation') || $errors->has('owner_action')) }};
  activate(passwordError?'settings-security':(location.hash.slice(1)||'settings-management'));
  tabs.forEach(tab=>tab.addEventListener('click',function(event){event.preventDefault();const id=activate(this.dataset.settingsTab);history.replaceState(null,'','#'+id);}));
  window.addEventListener('hashchange',()=>activate(location.hash.slice(1)));

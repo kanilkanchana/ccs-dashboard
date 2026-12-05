@@ -93,6 +93,12 @@ html .ccs-billing #ccs-r84-finalize-actions #ccs-r84-finalize-button:focus-visib
  .bill-warranty h3 { color: #111 !important; }
  .bill-warranty div { color: #444 !important; }
 }  
+
+/* CCS_POLISH_R1: one visible orange primary action; no payment logic changes. */
+html #ccsPageContent .ccs-billing #paymentForm #paymentSave,html .ccs-billing #paymentForm #paymentSave{display:flex!important;align-items:center!important;justify-content:center!important;gap:9px!important;width:100%!important;min-height:50px!important;height:auto!important;margin:15px 0 0!important;padding:13px 16px!important;background:#f97316!important;background-image:none!important;color:#18100a!important;border:1px solid #f97316!important;border-radius:10px!important;font-size:15px!important;font-weight:800!important;line-height:1.4!important;white-space:normal!important;box-shadow:0 3px 10px #f973162d!important;cursor:pointer!important}
+html #ccsPageContent .ccs-billing #paymentForm #paymentSave:not(:disabled):hover{background:#fb923c!important}
+html #ccsPageContent .ccs-billing #paymentForm #paymentSave:disabled,html .ccs-billing #paymentForm #paymentSave:disabled{background:#686868!important;border-color:#777!important;color:#fff!important;box-shadow:none!important;cursor:wait!important}
+html .ccs-billing #paymentForm #paymentSave:focus-visible{outline:3px solid #f59e0b!important;outline-offset:3px!important}
 </style>  
 <div class="ccs-billing">  
  <div class="bill-head"><div><h1>Invoice {{ $invoice->invoice_number }}</h1><small>CCS Solutions · Workshop Billing</small></div><div class="bill-actions no-print"><a class="bill-link bill-secondary" href="{{ route('ccs.pos') }}">{{ __('← Back to POS') }}</a>
@@ -205,7 +211,15 @@ $runningPaidCents+=(int)round((float)$receipt->amount_lkr*100);
 <h2>{{ __('Payment Finalization') }}</h2><p class="bill-note">Review customer, line items, amount and discount before finalizing. If this saved draft has incorrect items, use the existing cancellation / reservation release workflow before creating a replacement. Finalized invoices require an owner-approved correction.</p>  
  <form action="{{route('ccs.invoices.finalize',$invoice->id)}}" method="POST" style="margin-top: 20px;">@csrf
  <input type="hidden" name="request_token" value="{{ old('request_token',(string) Illuminate\Support\Str::uuid()) }}">
- @if($invoice->is_system_walkin)<p class="bill-note">{{ __('Parts Sale must be paid in full.') }}</p>@endif
+ <!-- CCS_WALKIN_R1_BILL_NOTE -->
+ @if($invoice->is_system_walkin)
+    @if(\App\Services\CcsWalkInSale::creditReady($invoice->walkin_details??null))
+        <p class="bill-note">{{ __('Walk-in credit details confirmed. Full or partial payment can be recorded.') }}</p>
+        <div class="bill-card" style="margin:8px 0;padding:12px;overflow-wrap:anywhere"><strong>{{ __('Credit Customer Details') }}</strong><p>{{ $invoice->customer_name }} · {{ $invoice->phone }}</p><p>{{ __('Address') }}: {{ $invoice->address }}</p>@if(filled($invoice->nic))<p>{{ __('NIC') }}: {{ $invoice->nic }}</p>@endif</div>
+    @else
+        <p class="bill-note">{{ __('Anonymous walk-in sale must be paid in full. For credit, create a named walk-in draft from POS.') }}</p>
+    @endif
+ @endif
  <label for="finalizeReceived">{{ __('Amount given by customer (Rs.)') }}</label>
  <input id="finalizeReceived" name="amount_received" type="number" min="0" max="9999999999.99" step="0.01" value="{{ old('amount_received',session('ccs_pos_payment.'.$invoice->id.'.amount',0)) }}">
  <label for="finalizeMethod">{{ __('Payment Method') }}</label>

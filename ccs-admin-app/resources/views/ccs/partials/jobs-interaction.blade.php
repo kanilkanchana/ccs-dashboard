@@ -25,13 +25,13 @@
         const lines = [['Customer and vehicle',vehicle.selectedOptions[0]?.textContent]];
         for (const [label,name] of Object.entries({
             Odometer:'mileage_at_service_km', Technician:'technician_name', Complaint:'complaint',
-            Category:'job_category', Service:'service_type', 'Fault codes':'fault_codes',
-            Diagnosis:'diagnosis', 'Recommended work':'recommended_work', 'Approved work':'approved_work',
+            Category:'job_category', Service:'service_type', 'Fault codes / diagnosis / findings':'diagnosis',
+            'Recommended work':'recommended_work', 'Customer approved work':'approved_work',
             'Parts notes':'parts_notes', 'Estimated minutes':'estimated_minutes',
             'Next service date':'next_service_date', 'Next service mileage':'next_service_km'
         })) {
             const field = form.elements.namedItem(name);
-            lines.push([label, field instanceof HTMLSelectElement ? field.selectedOptions[0]?.textContent : field?.value]);
+            lines.push([label, field instanceof HTMLSelectElement ? (field.value ? field.selectedOptions[0]?.textContent : '') : field?.value]);
         }
         const batteryStatus=form.querySelector('[data-r32-status]');
         if(batteryStatus)lines.push(['Battery Module & Service Records',batteryStatus.textContent]);
@@ -75,14 +75,38 @@
                 if (field.type === 'checkbox') field.checked = draft.fields[field.name];
                 else field.value = draft.fields[field.name];
             }
+            // Migrate only old browser-tab drafts. Do not rewrite existing database jobs.
+            const diagnosis = form.elements.namedItem('diagnosis');
+            const codes = typeof draft.fields?.fault_codes === 'string' ? draft.fields.fault_codes.trim() : '';
+            if (codes && diagnosis) {
+                const extra = 'Fault / warning codes: ' + codes;
+                if (!diagnosis.value.includes(extra)) diagnosis.value = [diagnosis.value.trim(), extra].filter(Boolean).join('\n\n');
+            }
+            if (diagnosis && diagnosis.value.length > diagnosis.maxLength) diagnosis.setCustomValidity('The restored diagnosis and fault codes exceed 5000 characters. Review and shorten before saving.');
+            const approval = form.elements.namedItem('approved_work');
+            const approvalText = typeof draft.fields?.approved_work === 'string' ? draft.fields.approved_work.trim() : '';
+            if (approval) approval.value = /^yes$/i.test(approvalText) ? 'Yes' : (/^no$/i.test(approvalText) ? 'No' : '');
+            const note = typeof draft.legacyApproval === 'string' ? draft.legacyApproval : (approvalText && !/^(yes|no)$/i.test(approvalText) ? approvalText : '');
+            const noteField = form.querySelector('[data-ccs-intake-legacy-note]');
+            if (noteField && note) {
+                noteField.textContent = note;
+                noteField.closest('[data-ccs-intake-legacy-approval]').hidden = false;
+            }
             draftStatus.textContent = 'Draft restored';
         } catch { draftStatus.textContent = 'Draft unavailable'; }
     }
 
+    const intakeDiagnosis = form.elements.namedItem('diagnosis');
+    function checkDiagnosisLength() {
+        if (intakeDiagnosis) intakeDiagnosis.setCustomValidity(intakeDiagnosis.value.length > intakeDiagnosis.maxLength ? 'Diagnosis must be 5000 characters or fewer.' : '');
+    }
+    intakeDiagnosis?.addEventListener('input', checkDiagnosisLength);
+    checkDiagnosisLength();
     document.getElementById('ccsDraftSave').addEventListener('click', () => {
         const fields = Object.fromEntries(draftFields.map(field => [field.name,field.type === 'checkbox' ? field.checked : field.value]));
         try {
-            sessionStorage.setItem(draftKey, JSON.stringify({fields,vehicle:{
+            const legacyApproval = form.querySelector('[data-ccs-intake-legacy-note]')?.textContent || '';
+            sessionStorage.setItem(draftKey, JSON.stringify({fields,legacyApproval,vehicle:{
                 value:vehicle.value,label:vehicle.selectedOptions[0]?.textContent,query:vehicleQuery.value
             }}));
             draftStatus.textContent = 'Draft saved in this tab';
@@ -111,6 +135,11 @@
     board.addEventListener('dragstart', event => {
         dragged = event.target.closest('[data-review-url]');
         if (!dragged) return;
+        if (dragged.getAttribute('draggable') !== 'true') {
+            dragged = null;
+            event.preventDefault();
+            return;
+        }
         event.dataTransfer.setData('text/plain',dragged.querySelector('a').textContent.trim());
         event.dataTransfer.effectAllowed = 'move';
     });

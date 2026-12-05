@@ -14,17 +14,22 @@ class CcsWarrantyController extends Controller
         $request->validate(['q'=>['nullable','string','max:150'],'job_id'=>['nullable','integer','min:1'],'customer_id'=>['nullable','integer','min:1']]);
         $canApprove=app(\App\Services\CcsWarrantyApproval::class)->allowed($request);
         $selectedJob=(int)$request->query('job_id',old('repair_job_id',0));$selectedCustomer=(int)$request->query('customer_id',0);$q=trim((string)$request->query('q',''));
-        if(!$selectedCustomer && $selectedJob)$selectedCustomer=(int)DB::table('repair_jobs as j')->join('vehicles as v','v.id','=','j.vehicle_id')->where('j.id',$selectedJob)->whereNull('j.deleted_at')->whereNull('v.deleted_at')->value('v.customer_id');
-        $customers=DB::table('customers')->whereNull('deleted_at')->orderBy('name')->get(['id','name','phone','customer_code']);
+        // CCS_COUNTER_CHECKOUT_R3_WARRANTY: show exact invoice-linked counter cards, never the shared customer's other sales.
+        $counterJob=$selectedJob?DB::table('repair_jobs')->where('id',$selectedJob)->where('is_system_walkin',true)->whereNull('deleted_at')->first(['id','approved_work']):null;
+        if($counterJob){$selectedCustomer=(int)(\App\Services\CcsWalkInSale::details($counterJob->approved_work)['registered_customer_id']??0);}
+        elseif(!$selectedCustomer && $selectedJob)$selectedCustomer=(int)DB::table('repair_jobs as j')->join('vehicles as v','v.id','=','j.vehicle_id')->where('j.id',$selectedJob)->whereNull('j.deleted_at')->whereNull('v.deleted_at')->value('v.customer_id');
+        $customers=DB::table('customers')->where('is_system_walkin',false)->whereNull('deleted_at')->orderBy('name')->get(['id','name','phone','customer_code']);
         $rules=DB::table('warranty_rules')->orderBy('name')->get();
         $jobs=DB::table('repair_jobs as j')->join('vehicles as v','v.id','=','j.vehicle_id')->join('customers as c','c.id','=','v.customer_id')
-            ->where('c.id',$selectedCustomer)->whereNull('j.deleted_at')->whereNull('v.deleted_at')->whereNull('c.deleted_at')
+            ->where('c.id',$selectedCustomer)->where('j.is_system_walkin',false)->where('v.is_system_walkin',false)->whereNull('j.deleted_at')->whereNull('v.deleted_at')->whereNull('c.deleted_at')
             ->get(['j.id','j.vehicle_id','j.job_number','j.mileage_at_service_km','v.registration_number','v.make','v.model','c.name as customer_name']);
         $entries=DB::table('warranties as w')->join('repair_jobs as j','j.id','=','w.repair_job_id')->join('vehicles as v','v.id','=','j.vehicle_id')->join('customers as c','c.id','=','v.customer_id')->leftJoin('warranty_rules as r','r.id','=','w.warranty_rule_id')
-            ->when($selectedCustomer,fn($query)=>$query->where('c.id',$selectedCustomer))->whereNull('j.deleted_at')->whereNull('v.deleted_at')->whereNull('c.deleted_at')
-            ->when($q!=='',function($query)use($q){$query->where(function($x)use($q){$x->where('c.name','like','%'.$q.'%')->orWhere('c.customer_code','like','%'.$q.'%')->orWhere('c.phone','like','%'.$q.'%')->orWhere('j.job_number','like','%'.$q.'%')->orWhere('v.registration_number','like','%'.$q.'%')->orWhere('w.terms_snapshot','like','%'.$q.'%');});})
-            ->select('w.*','v.id as vehicle_id','j.job_number','v.registration_number','v.make','v.model','v.current_mileage_km','c.name as customer_name','c.id as customer_id','c.phone as customer_phone','c.whatsapp as customer_whatsapp','r.name as rule_name','r.approved_by_owner','r.active')->orderByDesc('w.starts_on')->orderByDesc('w.id')->paginate(12)->withQueryString();
-        foreach($entries as $entry){$snapshot=json_decode($entry->terms_snapshot,true)??[];$entry->card_status=app(\App\Services\CcsWarrantyCardStatus::class)->summary($entry,$snapshot,$entry->current_mileage_km===null?null:(int)$entry->current_mileage_km);$entry->benefits=app(\App\Services\CcsWarrantyBenefits::class)->summary($entry->id,$snapshot);}
+            ->leftJoin('invoice_items as counter_item','counter_item.id','=','w.invoice_item_id')->leftJoin('invoices as counter_invoice','counter_invoice.id','=','counter_item.invoice_id')
+            ->when($counterJob,fn($query)=>$query->where('j.id',$counterJob->id))
+            ->when(!$counterJob&&$selectedCustomer,fn($query)=>$query->where(fn($x)=>$x->where('c.id',$selectedCustomer)->orWhereRaw('('.\App\Services\CcsWalkInSale::registeredCustomerSql().') = ?',[$selectedCustomer])))->whereNull('j.deleted_at')->whereNull('v.deleted_at')->whereNull('c.deleted_at')
+            ->when($q!=='',function($query)use($q){$query->where(function($x)use($q){$x->where('c.name','like','%'.$q.'%')->orWhere('c.customer_code','like','%'.$q.'%')->orWhere('c.phone','like','%'.$q.'%')->orWhere('j.job_number','like','%'.$q.'%')->orWhere('v.registration_number','like','%'.$q.'%')->orWhere('w.terms_snapshot','like','%'.$q.'%')->orWhere('counter_invoice.invoice_number','like','%'.$q.'%')->orWhere(fn($z)=>$z->where('j.is_system_walkin',true)->where('j.approved_work','like','%'.$q.'%'));});})
+            ->select('w.*','v.id as vehicle_id','j.job_number','v.registration_number','v.make','v.model','v.current_mileage_km','c.name as customer_name','c.id as customer_id','c.phone as customer_phone','c.whatsapp as customer_whatsapp','r.name as rule_name','r.approved_by_owner','r.active','j.is_system_walkin','j.approved_work as walkin_details','counter_invoice.id as counter_invoice_id','counter_invoice.invoice_number as counter_invoice_number')->orderByDesc('w.starts_on')->orderByDesc('w.id')->paginate(12)->withQueryString();
+        foreach($entries as $entry){if($entry->is_system_walkin){\App\Services\CcsWalkInSale::applyDisplay($entry);$entry->customer_phone=$entry->phone??'';$entry->customer_whatsapp=null;$entry->current_mileage_km=null;}$snapshot=json_decode($entry->terms_snapshot,true)??[];$entry->card_status=app(\App\Services\CcsWarrantyCardStatus::class)->summary($entry,$snapshot,$entry->current_mileage_km===null?null:(int)$entry->current_mileage_km);$entry->benefits=app(\App\Services\CcsWarrantyBenefits::class)->summary($entry->id,$snapshot);}
         $partChoices=DB::table('invoice_items as item')->join('invoices as inv','inv.id','=','item.invoice_id')->whereIn('inv.repair_job_id',$jobs->pluck('id'))->whereIn('inv.status',['issued','partially_paid','paid'])->get(['item.id','item.description','item.serial_number','item.item_year','inv.repair_job_id']);
         // Show saved sale facts; a serial alone does not grant a warranty package.
         $partsWithoutCards=DB::table('invoice_items as item')->join('invoices as inv','inv.id','=','item.invoice_id')->join('repair_jobs as j','j.id','=','inv.repair_job_id')->join('vehicles as v','v.id','=','j.vehicle_id')
@@ -39,14 +44,14 @@ class CcsWarrantyController extends Controller
     public function customerJobs(Request $request){
         $data=$request->validate(['customer_id'=>['required','integer','min:1']]);
         abort_unless(DB::table('customers')->where('id',$data['customer_id'])->whereNull('deleted_at')->exists(),404);
-        $jobs=DB::table('repair_jobs as j')->join('vehicles as v','v.id','=','j.vehicle_id')->where('v.customer_id',$data['customer_id'])->whereNull('j.deleted_at')->whereNull('v.deleted_at')->orderByDesc('j.id')->get(['j.id','j.job_number','j.mileage_at_service_km','v.registration_number']);
+        $jobs=DB::table('repair_jobs as j')->join('vehicles as v','v.id','=','j.vehicle_id')->where('v.customer_id',$data['customer_id'])->where('j.is_system_walkin',false)->where('v.is_system_walkin',false)->whereNull('j.deleted_at')->whereNull('v.deleted_at')->orderByDesc('j.id')->get(['j.id','j.job_number','j.mileage_at_service_km','v.registration_number']);
         $parts=DB::table('invoice_items as item')->join('invoices as inv','inv.id','=','item.invoice_id')->whereIn('inv.repair_job_id',$jobs->pluck('id'))->whereIn('inv.status',['issued','partially_paid','paid'])->get(['item.id','item.description','item.serial_number','inv.repair_job_id']);
         return response()->json(['jobs'=>$jobs,'parts'=>$parts])->header('Cache-Control','no-store, private');
     }
     public function printCard(Request $request,int $id)
     {
-        $entry=DB::table('warranties as w')->join('repair_jobs as j','j.id','=','w.repair_job_id')->join('vehicles as v','v.id','=','j.vehicle_id')->join('customers as c','c.id','=','v.customer_id')->join('warranty_rules as r','r.id','=','w.warranty_rule_id')->where('w.id',$id)->whereNull('j.deleted_at')->whereNull('v.deleted_at')->whereNull('c.deleted_at')->where('r.approved_by_owner',true)->where('r.active',true)->select('w.*','j.job_number','v.registration_number','v.make','v.model','v.current_mileage_km','c.name as customer_name')->first();
-        abort_unless($entry,404);$snapshot=json_decode($entry->terms_snapshot,true)??[];abort_unless(($snapshot['provisional']??true)===false,404);
+        $entry=DB::table('warranties as w')->join('repair_jobs as j','j.id','=','w.repair_job_id')->join('vehicles as v','v.id','=','j.vehicle_id')->join('customers as c','c.id','=','v.customer_id')->join('warranty_rules as r','r.id','=','w.warranty_rule_id')->where('w.id',$id)->whereNull('j.deleted_at')->whereNull('v.deleted_at')->whereNull('c.deleted_at')->where('r.approved_by_owner',true)->where('r.active',true)->select('w.*','j.job_number','v.registration_number','v.make','v.model','v.current_mileage_km','c.name as customer_name','j.is_system_walkin','j.approved_work as walkin_details')->first();
+        abort_unless($entry,404);if($entry->is_system_walkin){\App\Services\CcsWalkInSale::applyDisplay($entry);$entry->current_mileage_km=null;}$snapshot=json_decode($entry->terms_snapshot,true)??[];abort_unless(($snapshot['provisional']??true)===false,404);
         $card=app(\App\Services\CcsWarrantyCardStatus::class)->summary($entry,$snapshot,$entry->current_mileage_km===null?null:(int)$entry->current_mileage_km);
         $benefits=app(\App\Services\CcsWarrantyBenefits::class)->summary($id,$snapshot);
         return response()->view('ccs.warranty-print',compact('entry','snapshot','card','benefits'))->header('Cache-Control','no-store, private')->header('X-Robots-Tag','noindex, nofollow');
@@ -95,6 +100,7 @@ class CcsWarrantyController extends Controller
             if (!$job) {
                 throw ValidationException::withMessages(['repair_job_id' => 'Repair job not found.']);
             }
+            if($job->is_system_walkin)throw ValidationException::withMessages(['repair_job_id'=>'Counter warranties are issued from the finalized invoice item. Do not assign a vehicle warranty to a counter sale.']);
             abort_unless(DB::table('vehicles as v')->join('customers as c','c.id','=','v.customer_id')->where('v.id',$job->vehicle_id)->whereNull('v.deleted_at')->whereNull('c.deleted_at')->exists(),404);
             $rule = DB::table('warranty_rules')->where('id', $data['warranty_rule_id'])->lockForUpdate()->first();
             if (!$rule) {
@@ -186,7 +192,7 @@ class CcsWarrantyController extends Controller
             DB::table('warranty_rules')->where('id',$id)->update(['approved_by_owner'=>true,'active'=>true,'limit_basis'=>$rule->limit_basis,'updated_at'=>now()]);
             $this->audit($request,'warranty_rule_approved','warranty_rule',$id,['limit_basis'=>$rule->limit_basis]);
         });
-        return back()->with('success','Rule approved. Existing draft records remain drafts until separately approved.');
+        return back()->with('success','Rule approved. Existing draft records remain drafts until separately approved.')->with('ccs_package_approval_id',$id);
     }
     public function approveRecord(Request $request,int $id)
     {
@@ -218,6 +224,7 @@ class CcsWarrantyController extends Controller
             $terms=json_decode($w->terms_snapshot,true)??[];
             if(!$rule||!$rule->approved_by_owner||($terms['provisional']??true)!==false||($terms['revoked']??false))throw ValidationException::withMessages(['confirmation'=>'Approve this warranty before recording free services.']);
             $original=DB::table('repair_jobs')->where('id',$w->repair_job_id)->whereNull('deleted_at')->first();abort_unless($original,404);
+            if($original->is_system_walkin)throw ValidationException::withMessages(['repair_job_id'=>'Counter sale warranties have no vehicle-linked free services.']);
             $job=DB::table('repair_jobs as j')->join('vehicles as v','v.id','=','j.vehicle_id')->join('customers as c','c.id','=','v.customer_id')->where('j.id',$data['repair_job_id'])->where('j.vehicle_id',$original->vehicle_id)->whereNull('j.deleted_at')->whereNull('v.deleted_at')->whereNull('c.deleted_at')->first(['j.id']);
             if(!$job)throw ValidationException::withMessages(['repair_job_id'=>'Choose a service job for this same vehicle.']);
             if($data['service_date']<$w->starts_on)throw ValidationException::withMessages(['service_date'=>'Service date cannot be before the warranty start.']);

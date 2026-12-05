@@ -35,13 +35,19 @@ class CcsBillingController extends Controller
             app(\App\Services\CcsJobBillingGate::class)->check((int)$invoice->repair_job_id);
             app(\App\Services\CcsPartRequirements::class)->check((int)$invoice->repair_job_id,DB::table('invoice_items')->where('invoice_id',$id)->get());
             $total=(int)round((float)$invoice->total_lkr*100);if($total<0)throw ValidationException::withMessages(['confirmation'=>'Invalid invoice total.']);
-            $walkIn=DB::table('repair_jobs')->where('id',$invoice->repair_job_id)->value('is_system_walkin');
+            // CCS_WALKIN_R1_FINALIZE: named credit counter sales are allowed; anonymous debt is not.
+            $counterJob=DB::table('repair_jobs')->where('id',$invoice->repair_job_id)->first(['is_system_walkin','approved_work']);
+            $walkIn=(bool)($counterJob->is_system_walkin??false);
             if(!$walkIn && ($given<$total || $invoice->is_credit_sale)){
                 $customer=DB::table('repair_jobs as j')->join('vehicles as v','v.id','=','j.vehicle_id')->join('customers as c','c.id','=','v.customer_id')->where('j.id',$invoice->repair_job_id)->whereNull('c.deleted_at')->first(['c.email','c.address']);
                 if(!$customer)throw ValidationException::withMessages(['confirmation'=>'The registered customer is unavailable.']);
                 \Illuminate\Support\Facades\Validator::make(['credit_email'=>$customer->email,'credit_address'=>$customer->address],['credit_email'=>\App\Services\CcsFeaturesR87::emailRule(),'credit_address'=>'required|string|max:500'],['credit_email.required'=>'Add a valid email in the customer profile before finalizing this credit invoice.','credit_address.required'=>'Add an address in the customer profile before finalizing this credit invoice.'])->validate();
             }
-            if($walkIn && (int)round((float)($data['amount_received']??0)*100)<$total)throw ValidationException::withMessages(['amount_received'=>__('Parts Sale must be paid in full.')]);
+            if($walkIn){
+                \App\Services\CcsWalkInSale::assertPreparedLines(DB::table('invoice_items')->where('invoice_id',$id)->get());
+                if(\App\Services\CcsWalkInSale::creditNeeded($given,$total,(bool)$invoice->is_credit_sale)&&!\App\Services\CcsWalkInSale::creditReady($counterJob->approved_work??null))
+                    throw ValidationException::withMessages(['amount_received'=>'This anonymous walk-in draft must be paid in full. For credit or partial payment, cancel the draft and recreate it with confirmed customer details in POS.']);
+            }
             foreach(['email','whatsapp'] as $channel){
                 if(!$request->boolean('r21_'.$channel.'_consent'))continue;
                 try{app(\App\Services\CcsInvoiceContactR21::class)->approve($id,$channel,(string)$request->input('r21_'.$channel.'_contact',''),(int)$request->user()->id);}

@@ -1,0 +1,221 @@
+{
+    "version": 1,
+    "timezone": "Asia/Colombo",
+    "reviewed": "2026-12-04",
+    "events": [
+        {
+            "id": "christmas",
+            "preset": "christmas",
+            "priority": 70,
+            "enabled": true,
+            "ranges": [
+                {
+                    "start": "12-13",
+                    "end": "12-27",
+                    "approved": true,
+                    "annual": true,
+                    "source": "CCS R2.5 owner-requested display window; inclusive Asia/Colombo dates"
+                }
+            ]
+        },
+        {
+            "id": "new-year",
+            "preset": "new-year",
+            "priority": 95,
+            "enabled": true,
+            "ranges": [
+                {
+                    "start": "12-31",
+                    "end": "01-02",
+                    "approved": true,
+                    "annual": true,
+                    "source": "CCS R2.4 owner-approved display window; inclusive Asia/Colombo dates"
+                }
+            ]
+        },
+        {
+            "id": "avurudu",
+            "preset": "avurudu",
+            "priority": 85,
+            "enabled": true,
+            "ranges": [
+                {
+                    "start": "04-07",
+                    "end": "04-17",
+                    "approved": true,
+                    "annual": true,
+                    "source": "CCS R2.4 owner-approved display window; inclusive Asia/Colombo dates"
+                }
+            ]
+        },
+        {
+            "id": "independence",
+            "preset": "independence",
+            "priority": 90,
+            "enabled": true,
+            "ranges": [
+                {
+                    "start": "02-01",
+                    "end": "02-07",
+                    "approved": true,
+                    "annual": true,
+                    "source": "CCS R2.3 requested display window; inclusive dates, Asia/Colombo"
+                }
+            ]
+        },
+        {
+            "id": "valentines",
+            "preset": "valentines",
+            "priority": 40,
+            "enabled": true,
+            "ranges": [
+                {
+                    "start": "02-14",
+                    "end": "02-14",
+                    "approved": true,
+                    "annual": true,
+                    "source": "User-specified recurring activation window"
+                }
+            ]
+        },
+        {
+            "id": "halloween",
+            "preset": "halloween",
+            "priority": 30,
+            "enabled": true,
+            "ranges": [
+                {
+                    "start": "10-31",
+                    "end": "10-31",
+                    "approved": true,
+                    "annual": true,
+                    "source": "User-specified recurring activation window"
+                }
+            ]
+        },
+        {
+            "id": "vesak",
+            "preset": "vesak",
+            "priority": 95,
+            "enabled": true,
+            "ranges": [
+                {
+                    "start": "2026-05-01",
+                    "end": "2026-05-09",
+                    "approved": true,
+                    "annual": false,
+                    "source": "https://www.cbsl.gov.lk/en/node/19362"
+                },
+                {
+                    "start": "2027-05-12",
+                    "end": "2027-05-24",
+                    "approved": true,
+                    "annual": false,
+                    "source": "https://www.cbsl.gov.lk/en/about/about-the-bank/bank-holidays-2027"
+                }
+            ]
+        },
+        {
+            "id": "poson",
+            "preset": "poson",
+            "priority": 90,
+            "enabled": true,
+            "ranges": [
+                {
+                    "start": "2026-06-29",
+                    "end": "2026-06-29",
+                    "approved": true,
+                    "annual": false,
+                    "source": "https://www.cbsl.gov.lk/en/node/19362"
+                },
+                {
+                    "start": "2027-06-14",
+                    "end": "2027-06-20",
+                    "approved": true,
+                    "annual": false,
+                    "source": "https://www.cbsl.gov.lk/en/about/about-the-bank/bank-holidays-2027"
+                }
+            ]
+        },
+        {
+            "id": "deepavali",
+            "preset": "deepavali",
+            "priority": 85,
+            "enabled": true,
+            "ranges": [
+                {
+                    "start": "2026-11-07",
+                    "end": "2026-11-08",
+                    "approved": true,
+                    "annual": false,
+                    "source": "https://www.cbsl.gov.lk/en/node/19362"
+                },
+                {
+                    "start": "2027-10-27",
+                    "end": "2027-10-28",
+                    "approved": true,
+                    "annual": false,
+                    "source": "https://www.cbsl.gov.lk/en/about/about-the-bank/bank-holidays-2027"
+                }
+            ]
+        },
+        {
+            "id": "thaipongal",
+            "preset": "thaipongal",
+            "priority": 85,
+            "enabled": true,
+            "ranges": [
+                {
+                    "start": "2026-01-14",
+                    "end": "2026-01-15",
+                    "approved": true,
+                    "annual": false,
+                    "source": "https://www.cbsl.gov.lk/en/node/19362"
+                },
+                {
+                    "start": "2027-01-14",
+                    "end": "2027-01-15",
+                    "approved": true,
+                    "annual": false,
+                    "source": "https://www.cbsl.gov.lk/en/about/about-the-bank/bank-holidays-2027"
+                }
+            ]
+        },
+        {
+            "id": "ramadan",
+            "preset": "ramadan",
+            "priority": 55,
+            "enabled": false,
+            "ranges": []
+        },
+        {
+            "id": "eid",
+            "preset": "eid",
+            "priority": 96,
+            "enabled": true,
+            "ranges": [
+                {
+                    "start": "2026-03-20",
+                    "end": "2026-03-21",
+                    "approved": true,
+                    "annual": false,
+                    "source": "https://english.newsfirst.lk/2026/03/19/no-crescent-sighted-in-sri-lanka-eid-moves-to-saturday-march-21"
+                },
+                {
+                    "start": "2027-03-09",
+                    "end": "2027-03-10",
+                    "approved": false,
+                    "annual": false,
+                    "source": "https://www.cbsl.gov.lk/en/about/about-the-bank/bank-holidays-2027 (published, local moon sighting pending)"
+                }
+            ]
+        },
+        {
+            "id": "custom-event",
+            "preset": "custom-event",
+            "priority": 100,
+            "enabled": false,
+            "ranges": []
+        }
+    ]
+}

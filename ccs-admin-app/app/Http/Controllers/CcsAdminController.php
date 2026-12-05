@@ -188,7 +188,7 @@ class CcsAdminController extends Controller
     public function jobs(Request $request)
     {
         if(app(\App\Services\CcsAdministration::class)->role($request->user())==='technician')return app(CcsTechnicianController::class)->jobs($request);
-        $request->validate(['q'=>['nullable','string','max:150'],'category'=>['nullable','in:hybrid_battery,abs_brakes,diagnostics,parts_other'],'job_status'=>['nullable','in:'.implode(',',self::STATUSES)],'workshop_status'=>['nullable','in:pending,in_progress,ready,delivered,cancelled'],'customer_id'=>['nullable','integer','exists:customers,id'],'job_id'=>['nullable','integer','min:1'],'stage'=>['nullable','in:received,in_progress,awaiting_parts,awaiting_approval,ready,delivered'],'vehicle_id'=>['nullable','integer','min:1'],'received_date'=>['nullable','date_format:Y-m-d'],'technician'=>['nullable','string','max:150']]);
+        $request->validate(['q'=>['nullable','string','max:150'],'category'=>['nullable','in:hybrid_battery,abs_brakes,diagnostics,parts_other'],'job_status'=>['nullable','in:'.implode(',',self::STATUSES)],'workshop_status'=>['nullable','in:pending,in_progress,ready,completed,delivered,cancelled'],'customer_id'=>['nullable','integer','exists:customers,id'],'job_id'=>['nullable','integer','min:1'],'stage'=>['nullable','in:received,in_progress,awaiting_parts,awaiting_approval,ready,completed,delivered'],'vehicle_id'=>['nullable','integer','min:1'],'received_date'=>['nullable','date_format:Y-m-d'],'technician'=>['nullable','string','max:150']]);
         $search=trim((string)$request->query('q',''));$category=(string)$request->query('category','');$jobStatus=(string)$request->query('job_status','');$stage=(string)$request->query('stage','');$selectedCustomerId=$request->filled('customer_id')?(int)$request->query('customer_id'):null;
         $customers=DB::table('customers')->where('is_system_walkin',false)->whereNull('deleted_at')->orderBy('name')->get(['id','name','phone','customer_code']);
         $vehicles=DB::table('vehicles as v')->join('customers as c','c.id','=','v.customer_id')->whereNull('v.deleted_at')->whereNull('c.deleted_at')->where('v.id',(int)old('vehicle_id',$request->query('vehicle_id',0)))->select('v.*','c.name as customer_name','c.customer_code','c.phone')->get();
@@ -210,11 +210,27 @@ class CcsAdminController extends Controller
         if ($request->filled('received_date')) $query->whereDate('j.received_at', $request->query('received_date'));
         if ($request->filled('technician')) $query->where('j.technician_name', $request->query('technician'));
         if($jobStatus!=='')$query->where('j.status',$jobStatus);
-        $workshopGroups=['pending'=>['new_enquiry','vehicle_received','vehicle_for_assessment','inspection_booked','awaiting_approval','awaiting_parts'],'in_progress'=>['repair_in_progress','testing'],'ready'=>['ready','completed'],'delivered'=>['delivered','closed'],'cancelled'=>[]];
+        $workshopGroups=['pending'=>['new_enquiry','vehicle_received','vehicle_for_assessment','inspection_booked','awaiting_approval','awaiting_parts'],'in_progress'=>['repair_in_progress','testing'],'ready'=>['ready'],'completed'=>['completed'],'delivered'=>['delivered','closed'],'cancelled'=>[]];
         $workshopStatus=(string)$request->query('workshop_status','');if($workshopStatus!=='')$query->whereIn('j.status',$workshopGroups[$workshopStatus]);
-        $groups=['received'=>['new_enquiry','vehicle_received','vehicle_for_assessment','inspection_booked'],'in_progress'=>['repair_in_progress','testing'],'awaiting_parts'=>['awaiting_parts'],'awaiting_approval'=>['awaiting_approval'],'ready'=>['ready','completed'],'delivered'=>['delivered','closed']];
+        $groups=['received'=>['new_enquiry','vehicle_received','vehicle_for_assessment','inspection_booked'],'in_progress'=>['repair_in_progress','testing'],'awaiting_parts'=>['awaiting_parts'],'awaiting_approval'=>['awaiting_approval'],'ready'=>['ready'],'completed'=>['completed'],'delivered'=>['delivered','closed']];
         if($stage!=='')$query->whereIn('j.status',$groups[$stage]);
         $statusCounts=(clone $query)->reorder()->select('j.status',DB::raw('COUNT(*) as total'))->groupBy('j.status')->pluck('total','status');
+        // CCS_JOBS_READY_PRIORITY_R2
+        if ($request->query('view') !== 'list' || $workshopStatus === 'ready' || $stage === 'ready' || $jobStatus === 'ready') {
+            $query->orderByRaw(<<<'SQL'
+CASE WHEN j.status = 'ready' THEN COALESCE((
+    SELECT CASE
+        WHEN ccs_r2_invoice.status = 'draft' THEN 0
+        WHEN ROUND(ccs_r2_invoice.total_lkr * 100, 0) <= COALESCE((SELECT SUM(ROUND(ccs_r2_payment.amount_lkr * 100, 0)) FROM payments AS ccs_r2_payment WHERE ccs_r2_payment.invoice_id = ccs_r2_invoice.id), 0) THEN 4
+        WHEN COALESCE((SELECT SUM(ROUND(ccs_r2_payment.amount_lkr * 100, 0)) FROM payments AS ccs_r2_payment WHERE ccs_r2_payment.invoice_id = ccs_r2_invoice.id), 0) <= 0 THEN 1
+        ELSE 2 END
+    FROM invoices AS ccs_r2_invoice
+    WHERE ccs_r2_invoice.repair_job_id = j.id AND ccs_r2_invoice.status != 'void'
+    ORDER BY ccs_r2_invoice.id DESC LIMIT 1
+), 3) ELSE 3 END ASC
+SQL
+            );
+        }
         $jobs=$query->orderByDesc('j.id')->paginate(15)->withQueryString();
         $selectedId=(int)$request->query('job_id',$jobs->first()->id??0);
         $selectedJob=$selectedId?$this->jobQuery()->where('j.id',$selectedId)->first():null;
@@ -304,7 +320,7 @@ class CcsAdminController extends Controller
             ->join('repair_jobs as j', 'j.id', '=', 'i.repair_job_id')
             ->join('vehicles as v', 'v.id', '=', 'j.vehicle_id')
             ->join('customers as c', 'c.id', '=', 'v.customer_id')
-            ->select('i.*', 'c.name as customer_name', 'v.registration_number')
+            ->select('i.*', 'c.name as customer_name', 'v.registration_number','j.is_system_walkin','j.approved_work as walkin_details')
             ->where('i.status','!=','void')->orderByDesc('i.updated_at')
             ->limit(300)
             ->get();
@@ -314,6 +330,7 @@ class CcsAdminController extends Controller
         $receiptGroups=DB::table('payments')->whereIn('invoice_id',$dueInvoiceIds)->orderByDesc('paid_at')->orderByDesc('id')->get()->groupBy('invoice_id');
         $itemGroups=DB::table('invoice_items')->whereIn('invoice_id',$dueInvoiceIds)->orderBy('id')->get(['invoice_id','description','quantity','line_total_lkr'])->groupBy('invoice_id');
         foreach($dueInvoices as $di) {
+            \App\Services\CcsWalkInSale::applyDisplay($di);
             $payments=$receiptGroups->get($di->id,collect());
             $paidCents=$payments->sum(fn($payment)=>(int)round((float)$payment->amount_lkr*100));
             $di->balance=max(0,(int)round((float)$di->total_lkr*100)-$paidCents)/100;
@@ -335,7 +352,9 @@ class CcsAdminController extends Controller
 
     public function posJobSearch(Request $request)
     {
-        $request->validate(['q'=>['nullable','string','max:150']]);
+        $request->validate(['q'=>['nullable','string','max:150'],'counter'=>['nullable','in:1']]);
+        // CCS_COUNTER_REGISTERED_R2_SEARCH: authorized staff, including customers without vehicles.
+        if($request->boolean('counter'))return response()->json(['customers'=>\App\Services\CcsWalkInSale::searchRegistered((string)$request->query('q','')),'data'=>[]])->header('Cache-Control','no-store, private');
         $jobs=app(\App\Services\CcsRegisteredPos::class)->jobs((string)$request->query('q',''),50);
         return response()->json(['customers'=>[],'data'=>$jobs])->header('Cache-Control','no-store, private');
     }
@@ -396,6 +415,12 @@ class CcsAdminController extends Controller
         $savedReceipt=DB::table('payments as p')->join('invoices as i','i.id','=','p.invoice_id')->where('p.request_token',$data['initial_request_token'])->where('i.repair_job_id',$data['repair_job_id'])->value('i.id');
         if($savedReceipt)return redirect()->route('ccs.invoices.show',$savedReceipt)->with('success','This invoice and initial payment were already saved.');
         $lines=app(\App\Services\CcsStockService::class)->prepareLines($lines,$data);
+        // CCS_WALKIN_R1_GATE: only the server-created counter job can use the direct parts route.
+        $walkInJob=(int)$request->attributes->get(\App\Services\CcsWalkInSale::CONTEXT,0);
+        if($walkInJob>0){
+            if($walkInJob!==(int)$data['repair_job_id'])throw ValidationException::withMessages(['repair_job_id'=>'Invalid counter-sale context.']);
+            \App\Services\CcsWalkInSale::assertPreparedLines($lines);
+        }
         $serialsInBill=[];
         foreach($lines as $line){if(isset($line['serial_number'])&&$line['serial_number']!==''){$serialKey=mb_strtoupper($line['serial_number']);if(isset($serialsInBill[$serialKey]))throw ValidationException::withMessages(['stock'=>'A serial number appears twice in this invoice.']);$serialsInBill[$serialKey]=true;}}
         $subtotalCents = array_sum(array_map(
@@ -426,7 +451,7 @@ class CcsAdminController extends Controller
         $invoiceStatus = 'draft'; // POS prepares the invoice; finalization is the only payment commit point.
         if(($data['initial_method']??'cash')!=='cash' && (int)round($initialReceived*100)>$totalCents)throw ValidationException::withMessages(['initial_received'=>'This payment exceeds the invoice total.']); 
 
-        $invoiceId=DB::transaction(function()use($data,$lines,$subtotal,$discount,$totalCents,$taxCents,$taxRate,$isCreditSale,$invoiceStatus,$request){
+        $invoiceId=DB::transaction(function()use($data,$lines,$subtotal,$discount,$totalCents,$taxCents,$taxRate,$isCreditSale,$invoiceStatus,$request,$walkInJob,$initialReceived){
             DB::table('repair_jobs')->where('id',$data['repair_job_id'])->lockForUpdate()->first();
             
             $prior=DB::table('payments')->where('request_token',$data['initial_request_token'])->first();
@@ -436,11 +461,15 @@ class CcsAdminController extends Controller
                 throw ValidationException::withMessages(['initial_received'=>'Payment token already used. Refresh the POS page.']);
             }
             app(\App\Services\CcsJobBillingGate::class)->check((int)$data['repair_job_id']);
-            if (!DB::table('repair_jobs as j')->join('vehicles as v','v.id','=','j.vehicle_id')->join('customers as c','c.id','=','v.customer_id')->where('j.id',(int)$data['repair_job_id'])->where('j.is_system_walkin',false)->where(fn($q)=>$q->whereNull('j.service_type')->orWhere('j.service_type','!=',\App\Services\CcsRegisteredPos::SERVICE))->where('v.is_system_walkin',false)->where('c.is_system_walkin',false)->whereNull('j.deleted_at')->whereNull('v.deleted_at')->whereNull('c.deleted_at')->exists()) throw ValidationException::withMessages(['repair_job_id'=>__('Select a registered customer and eligible job card before billing.')]);
+            if($walkInJob>0){
+                $counter=DB::table('repair_jobs as j')->join('vehicles as v','v.id','=','j.vehicle_id')->join('customers as c','c.id','=','v.customer_id')->where('j.id',$walkInJob)->where('j.is_system_walkin',true)->where('v.is_system_walkin',true)->where('c.is_system_walkin',true)->where('c.customer_code','CCS-WALKIN')->where('v.vehicle_code','CCS-WALKIN')->whereNull('j.deleted_at')->whereNull('v.deleted_at')->whereNull('c.deleted_at')->first(['j.approved_work']);
+                if(!$counter)throw ValidationException::withMessages(['repair_job_id'=>'Counter-sale job is unavailable.']);
+                if(\App\Services\CcsWalkInSale::creditNeeded((int)round($initialReceived*100),$totalCents,$isCreditSale)&&!\App\Services\CcsWalkInSale::creditReady($counter->approved_work))throw ValidationException::withMessages(['credit_address'=>'Confirm the walk-in customer details before saving an outstanding balance.']);
+            }elseif (!DB::table('repair_jobs as j')->join('vehicles as v','v.id','=','j.vehicle_id')->join('customers as c','c.id','=','v.customer_id')->where('j.id',(int)$data['repair_job_id'])->where('j.is_system_walkin',false)->where(fn($q)=>$q->whereNull('j.service_type')->orWhere('j.service_type','!=',\App\Services\CcsRegisteredPos::SERVICE))->where('v.is_system_walkin',false)->where('c.is_system_walkin',false)->whereNull('j.deleted_at')->whereNull('v.deleted_at')->whereNull('c.deleted_at')->exists()) throw ValidationException::withMessages(['repair_job_id'=>__('Select a registered customer and eligible job card before billing.')]);
             if(DB::table('invoices')->where('repair_job_id',$data['repair_job_id'])->where('status','!=','void')->exists())
                 throw ValidationException::withMessages(['repair_job_id'=>'This job already has an invoice.']);
             
-            if ($isCreditSale) {
+            if ($isCreditSale && !$walkInJob) {
                 $job = DB::table('repair_jobs')->where('id', $data['repair_job_id'])->first();
                 if ($job) {
                     $vehicle = DB::table('vehicles')->where('id', $job->vehicle_id)->first();
@@ -495,11 +524,7 @@ class CcsAdminController extends Controller
         $invoice=DB::table('invoices as i')->join('repair_jobs as j','j.id','=','i.repair_job_id')
             ->join('vehicles as v','v.id','=','j.vehicle_id')->join('customers as c','c.id','=','v.customer_id')
             ->select('i.*','j.job_number','j.is_system_walkin','j.approved_work as walkin_details','v.registration_number','v.make','v.model','c.name as customer_name','c.phone')->where('i.id',$id)->first();
-        if ($invoice && $invoice->is_system_walkin) {
-            $details = json_decode((string) $invoice->walkin_details, true);
-            $invoice->customer_name = $details['walkin_customer_name'] ?? 'Walk-in customer';
-            $invoice->phone = $details['walkin_customer_phone'] ?? null;
-        }
+        if ($invoice) \App\Services\CcsWalkInSale::applyDisplay($invoice);
         abort_unless($invoice,404);
         
         $items=DB::table('invoice_items')->where('invoice_id',$id)->get();
@@ -526,7 +551,7 @@ class CcsAdminController extends Controller
                 });
             })
             ->select('i.*', 'j.job_number', 'c.name as customer_name', 'c.nic',
-                'c.phone', 'c.address', 'v.registration_number');
+                'c.phone', 'c.address', 'v.registration_number','j.is_system_walkin','j.approved_work as walkin_details');
     }
 
     public function purchases(Request $request)
@@ -557,6 +582,7 @@ class CcsAdminController extends Controller
 
         foreach ([$dailySales, $outstandingDues] as $records) {
             foreach ($records as $invoice) {
+                \App\Services\CcsWalkInSale::applyDisplay($invoice);
                 $invoice->book_items = $itemsByInvoice->get($invoice->id, collect());
                 $invoice->last_payment_date = $invoice->last_paid_at
                     ? \App\Services\CcsBusinessDate::local($invoice->last_paid_at)->toDateString() : null;
@@ -642,7 +668,7 @@ class CcsAdminController extends Controller
             return response()->json(['found' => false]);
         }
 
-        $invoices = $this->customerCreditQuery()->where('c.id', $customer->id)->get();
+        $invoices = $this->customerCreditQuery()->where(function($q)use($customer){$q->where('c.id',$customer->id)->orWhereRaw('('.\App\Services\CcsWalkInSale::registeredCustomerSql().') = ?',[(int)$customer->id]);})->get();
 
         $totalOrig = 0;
         $totalPaid = 0;

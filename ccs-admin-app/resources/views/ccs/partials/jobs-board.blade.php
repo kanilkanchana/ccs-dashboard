@@ -2,7 +2,8 @@
 $lanes = [
     'vehicle_received'=>['pending','Pending','#f97316',['new_enquiry','vehicle_received','vehicle_for_assessment','inspection_booked','awaiting_approval','awaiting_parts']],
     'repair_in_progress'=>['in_progress','In Progress','#3789ff',['repair_in_progress','testing']],
-    'ready'=>['ready','Ready','#16a34a',['ready','completed']],
+    'ready'=>['ready','Ready','#16a34a',['ready']],
+    'completed'=>['completed','Completed','#0d9488',['completed']],
     'delivered'=>['delivered','Delivered','#22c55e',['delivered','closed']],
     'cancelled'=>['cancelled','Cancelled','#ef4444',[]],
 ];
@@ -10,7 +11,25 @@ $boardMode = request()->query('view') === 'list' ? 'list' : 'board';
 $hideEmpty = request()->boolean('hide_empty');
 $filterArgs = request()->except(['page','job_id','new','move_to','view','hide_empty']);
 @endphp
-<section class="ccs-pipeline r4-jobs-board">
+{{-- CCS_JOBS_COMPLETED_R1: responsive six-lane board; locked Completed is display-only. --}}
+<style id="ccs-completed-lane-r1">
+.r4-jobs-board .kanban {display:grid!important;grid-template-columns:none!important;grid-auto-flow:column;grid-auto-columns:minmax(210px,1fr);align-items:start;max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;}
+.r4-jobs-board .kanban > .lane {min-width:0;}
+.r4-jobs-board .kanban > [data-ccs-completed-lane] {border-top-color:var(--stage,#0d9488);}
+.r4-jobs-board .kanban > [data-ccs-completed-lane] .jobtile {cursor:pointer;}
+@media(max-width:700px){.r4-jobs-board .kanban{grid-auto-columns:minmax(230px,78vw);}}
+</style>
+<section class="ccs-pipeline r4-jobs-board ccs-completed-board-r1">
+<style id="ccs-ready-priority-r2">
+.r4-jobs-board .ccs-r2-ready-hint {font-size:11px;color:var(--v2-muted,var(--muted,#85858d));line-height:1.4;padding:0 2px 8px;}
+.r4-jobs-board .ccs-r2-ready-payment {display:flex!important;flex-direction:column;align-items:flex-start!important;gap:4px;padding:9px 0;white-space:normal;overflow-wrap:anywhere;}
+.r4-jobs-board .ccs-r2-pay-label {display:inline-flex;max-width:100%;font-weight:750;font-size:12px;padding:3px 7px;border:1px solid currentColor;border-radius:6px;background:transparent;}
+.r4-jobs-board .ccs-r2-ready-payment[data-payment=draft] .ccs-r2-pay-label {color:var(--accent,#d97706);}
+.r4-jobs-board .ccs-r2-ready-payment[data-payment=unpaid] .ccs-r2-pay-label {color:#dc5353;}
+.r4-jobs-board .ccs-r2-ready-payment[data-payment=partial] .ccs-r2-pay-label {color:#d18a21;}
+.r4-jobs-board .ccs-r2-ready-payment[data-payment=paid] .ccs-r2-pay-label {color:var(--green,#169865);}
+.r4-jobs-board .ccs-r2-ready-payment[data-payment=unbilled] .ccs-r2-pay-label,.r4-jobs-board .ccs-r2-ready-payment .ccs-r2-pay-amount {color:var(--v2-muted,var(--muted,#85858d));font-size:12px;}
+</style>
     <div class="eyebrow">{{ __('OPERATIONS') }}</div>
     <div class="heading"><div><h1>{{ __('Job cards') }}</h1><p>{{ __('Move jobs through your workshop — from vehicle intake to delivery.') }}</p></div><div class="actions"><a class="btn primary" id="newRepairJob" href="{{ route('ccs.jobs',array_merge(request()->except(['job_id','move_to']),['new'=>1])) }}">+ {{ __('New job') }}</a></div></div>
     <div class="boardfilters">
@@ -32,7 +51,7 @@ $filterArgs = request()->except(['page','job_id','new','move_to','view','hide_em
     <div class="card"><div class="tablewrap"><table class="tbl"><thead><tr>@foreach(['Job card','Customer','Vehicle','Diagnosis','Technician','Status','Actions'] as $label)<th>{{ __($label) }}</th>@endforeach</tr></thead><tbody>
     @forelse($jobs as $job)
     @php($group=collect($lanes)->first(fn($lane)=>in_array($job->status,$lane[3],true)))
-    <tr><td><a class="link" href="{{ route('ccs.jobs.card',$job->id) }}">{{ $job->job_number }}</a><span class="sub">{{ substr($job->received_at??'',0,10) }}</span></td><td>{{ $job->customer_name }}</td><td>{{ $job->registration_number }}<span class="sub">{{ $job->make }} {{ $job->model }}</span></td><td>{{ \Illuminate\Support\Str::limit($job->diagnosis?:$job->complaint,100) }}</td><td>{{ $job->technician_name?:__('Unassigned') }}</td><td><span class="badge {{ match($group[0]??'pending'){'ready','delivered'=>'green','in_progress'=>'blue',default=>'orange'} }}">{{ __($group[1]??($statusLabels[$job->status]??$job->status)) }}</span><span class="sub">{{ __($statusLabels[$job->status]??$job->status) }}</span><span class="sub">{{ __(!$invoiceSummaries->has($job->id)?'Not billed':($invoiceSummaries->get($job->id)->status==='draft'?'Draft / awaiting finalization':'Billed')) }}</span></td><td><a class="btn small" href="{{ route('ccs.jobs.card',$job->id) }}">{{ __('View') }}</a> @if($job->status==='completed')<span class="sub">{{ __('Status locked') }}</span>@else<a class="btn small" href="{{ route('ccs.jobs',array_merge(request()->except(['new','move_to']),['job_id'=>$job->id])) }}#jobWorkspaceDetail">{{ __('Change stage') }}</a>@endif</td></tr>
+    <tr><td><a class="link" href="{{ route('ccs.jobs.card',$job->id) }}">{{ $job->job_number }}</a><span class="sub">{{ substr($job->received_at??'',0,10) }}</span></td><td>{{ $job->customer_name }}</td><td>{{ $job->registration_number }}<span class="sub">{{ $job->make }} {{ $job->model }}</span></td><td>{{ \Illuminate\Support\Str::limit($job->diagnosis?:$job->complaint,100) }}</td><td>{{ $job->technician_name?:__('Unassigned') }}</td><td><span class="badge {{ match($group[0]??'pending'){'ready','completed','delivered'=>'green','in_progress'=>'blue',default=>'orange'} }}">{{ __($group[1]??($statusLabels[$job->status]??$job->status)) }}</span><span class="sub">{{ __($statusLabels[$job->status]??$job->status) }}</span><span class="sub">{{ __(!$invoiceSummaries->has($job->id)?'Not billed':($invoiceSummaries->get($job->id)->status==='draft'?'Draft / awaiting finalization':'Billed')) }}</span></td><td><a class="btn small" href="{{ route('ccs.jobs.card',$job->id) }}">{{ __('View') }}</a> @if($job->status==='completed')<span class="sub">{{ __('Status locked') }}</span>@else<a class="btn small" href="{{ route('ccs.jobs',array_merge(request()->except(['new','move_to']),['job_id'=>$job->id])) }}#jobWorkspaceDetail">{{ __('Change stage') }}</a>@endif</td></tr>
     @empty<tr><td colspan="7"><div class="empty">{{ __('No matching records') }}</div></td></tr>@endforelse
     </tbody></table></div></div>
     @else
@@ -40,17 +59,30 @@ $filterArgs = request()->except(['page','job_id','new','move_to','view','hide_em
         @foreach($lanes as $status=>[$key,$label,$color,$members])
             @php($laneJobs=$jobs->getCollection()->whereIn('status',$members))
             @if(!$hideEmpty || $laneJobs->isNotEmpty())
-            <section class="lane" @if($members) data-lane="{{ $status }}" @endif style="--stage:{{ $color }}">
+            <section class="lane" @if($members && $status!=='completed') data-lane="{{ $status }}" @elseif($status==='completed') data-ccs-completed-lane @endif style="--stage:{{ $color }}">
                 <div class="lanehead">{{ __($label) }}<b>{{ $laneJobs->count() }}</b></div>
+                @if($status==='ready')<div class="ccs-r2-ready-hint">{{ __('Draft and unpaid jobs first') }}</div>@endif
                 @forelse($laneJobs as $job)
                     @php($invoice=$invoiceSummaries->get($job->id))
                     <article class="jobtile" draggable="{{ $job->status==='completed'?'false':'true' }}" data-review-url="{{ route('ccs.jobs',array_merge(request()->except(['new','move_to']),['job_id'=>$job->id])) }}" tabindex="0" data-r4-job-link="{{ route('ccs.jobs.card',$job->id) }}">
-                        <div class="jobtile-top"><b><a href="{{ route('ccs.jobs.card',$job->id) }}">{{ $job->registration_number ?: __('Unassigned') }}</a></b><span aria-hidden="true">⠿</span></div>
+                        <div class="jobtile-top"><b><a href="{{ route('ccs.jobs.card',$job->id) }}">{{ $job->registration_number ?: __('Unassigned') }}</a></b>@if($job->status!=='completed')<span aria-hidden="true" class="ccs-r1-job-drag-handle">⠿</span>@endif</div>
                         <div>{{ $job->customer_name }}</div><small>{{ $job->job_number }} · {{ $job->technician_name ?: __('Unassigned') }}</small>
+                        @if($job->status==='ready')
+                        <?php
+                            $readyPayState = !$invoice ? 'unbilled' : ($invoice->status==='draft' ? 'draft' : ((float)$invoice->due_lkr<=0 ? 'paid' : ((float)$invoice->paid_lkr<=0 ? 'unpaid' : 'partial')));
+                            $readyPayLabels = ['draft'=>'Draft / awaiting finalization','unpaid'=>'Not Paid','partial'=>'Partially Paid','unbilled'=>'Not billed','paid'=>'Paid'];
+                        ?>
+                        <div class="jobtile-bottom ccs-r2-ready-payment" data-payment="{{ $readyPayState }}">
+                            <span class="ccs-r2-pay-label">{{ __($readyPayLabels[$readyPayState]) }}</span>
+                            @if($invoice)<span class="ccs-r2-pay-amount">{{ __('Total') }} · Rs. {{ number_format($invoice->total_lkr,2) }}</span>@endif
+                            @if(in_array($readyPayState,['unpaid','partial'],true))<span class="ccs-r2-pay-amount">{{ __('Balance') }} · Rs. {{ number_format($invoice->due_lkr,2) }}</span>@endif
+                        </div>
+                        @else
                         <div class="jobtile-bottom">@if($invoice)<span>{{ __($invoice->status==='draft'?'Draft / awaiting finalization':'Billed') }} · Rs. {{ number_format($invoice->total_lkr,2) }}</span>@else<span class="muted">{{ __('Not billed') }}</span>@endif</div>
+                        @endif
                         <div class="r4-jobtile-stage"><span class="sub">{{ __($statusLabels[$job->status]??$job->status) }}</span>@if($job->status==='completed')<span class="sub">{{ __('Status locked') }}</span>@else<a class="btn small" href="{{ route('ccs.jobs',array_merge(request()->except(['new','move_to']),['job_id'=>$job->id])) }}#jobWorkspaceDetail">{{ __('Change stage') }}</a>@endif</div>
                     </article>
-                @empty<div class="dropempty">{{ __($members?'Drop jobs here':'Cancellation not supported') }}</div>@endforelse
+                @empty<div class="dropempty">{{ __($status==='completed'?'No completed jobs':($members?'Drop jobs here':'Cancellation not supported')) }}</div>@endforelse
             </section>
             @endif
         @endforeach

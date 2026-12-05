@@ -3,7 +3,8 @@
 use App\Http\Controllers\CcsAdminController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/ccs/login', [CcsAdminController::class, 'loginForm'])->middleware(\App\Http\Middleware\CcsLanguage::class)->name('ccs.login');
+// CCS_ADMIN_ROOT_LOGIN_R1: keep legacy GET bookmarks working; POST remains unchanged.
+Route::get('/ccs/login', fn () => redirect()->route('ccs.login')->header('Cache-Control', 'no-store, private')->header('X-Robots-Tag', 'noindex, nofollow'))->name('ccs.login.legacy');
 Route::get('/ccs/setup', [CcsAdminController::class, 'setup'])->middleware(\App\Http\Middleware\CcsLanguage::class)->name('ccs.setup');
 Route::post('/ccs/setup/language', [CcsAdminController::class, 'setupLanguage'])->middleware('throttle:30,1')->name('ccs.setup.language');
 Route::post('/ccs/setup/complete', [CcsAdminController::class, 'setupComplete'])->middleware('throttle:30,1')->name('ccs.setup.complete');

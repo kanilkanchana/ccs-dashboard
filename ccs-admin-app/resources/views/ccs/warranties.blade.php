@@ -117,12 +117,18 @@ if(strlen($phone)===10 && str_starts_with($phone,'0'))$phone='94'.substr($phone,
 $message="CCS Warranty ".$card['card_number']."\nCustomer: ".$entry->customer_name."\nVehicle: ".$entry->registration_number."\nPart: ".($snapshot['covered_description']??'Job / service')."\nSerial: ".($snapshot['covered_serial']??'—')."\nPackage: ".($snapshot['name']??$entry->rule_name)."\nStart: ".$entry->starts_on."\nEnds: ".($entry->expires_on??'See mileage / conditions')."\nDuration: ".($snapshot['duration_months']??0)." months; distance: ".($snapshot['distance_km']??0)." km\nMileage limit: ".($entry->mileage_limit_km??'—')."\nFree services remaining: ".$benefits['remaining']." / ".$benefits['included']."\nConditions: ".($snapshot['terms']??'—');
 @endphp
 <div class="actions" style="margin-top:14px">
+<!-- CCS_COUNTER_CHECKOUT_R3_CARD -->
+@if(!empty($entry->is_system_walkin))
+@if(!empty($entry->counter_invoice_id))<a class="btn secondary" href="{{ route('ccs.invoices.show',$entry->counter_invoice_id) }}">{{ __('View Sale Invoice') }} · {{ $entry->counter_invoice_number }}</a>@endif
+<small>{{ __('Counter sale warranty: keep the invoice and serial number as proof of purchase.') }}</small>
+@else
 @if(strlen($phone)>=8 && strlen($phone)<=15)
 <!-- CCS_CARE_V3_WARRANTY -->@include('ccs.partials.care-icon',['careKind'=>'serial','careId'=>$entry->id])
 @else
 <small>{{ __('Add a valid customer phone / WhatsApp number to share.') }}</small>
 @endif
-<a class="btn secondary" href="{{ route('ccs.customers.serial-records',['id'=>$entry->customer_id,'print'=>1]) }}">{{ __('Serial Records Job Card') }}</a> @if(!empty($snapshot['covered_serial']))<a href="{{ route('ccs.customers.serial-records',['id'=>$entry->customer_id,'serial'=>$snapshot['covered_serial']]) }}">{{ __('View This Serial') }}</a>@endif</div>
+<a class="btn secondary" href="{{ route('ccs.customers.serial-records',['id'=>$entry->customer_id,'print'=>1]) }}">{{ __('Serial Records Job Card') }}</a> @if(!empty($snapshot['covered_serial']))<a href="{{ route('ccs.customers.serial-records',['id'=>$entry->customer_id,'serial'=>$snapshot['covered_serial']]) }}">{{ __('View This Serial') }}</a>@endif
+@endif</div>
 @endif
 <p class="muted" style="font-size:11px">{{ __('Time and distance shown are recorded limits. Coverage depends on the agreed conditions.') }}</p></article>
 @empty
@@ -130,7 +136,10 @@ $message="CCS Warranty ".$card['card_number']."\nCustomer: ".$entry->customer_na
 @endforelse
 </div><div class="r11-pagination">{{ $entries->links() }}</div></section>
 <dialog class="warranty-dialog editor-window" id="packagesDialog"><div class="dialog-head"><h2>{{ __('Warranty Packages') }}</h2><button type="button" data-close="packagesDialog">{{ __('Close') }}</button></div><p class="muted">{{ __('Default packages are prepared. Review once, then choose an approved package in Parts & Stock. Add a new package whenever terms differ.') }}</p>
-@if(request()->boolean('packages') && session('success'))<div class="notice success" role="status">{{ session('success') }}</div>@endif
+@if((request()->boolean('packages') || session('ccs_package_approval_id')) && session('success'))<div class="notice success" role="status">{{ session('success') }}</div>@endif
+@if(old('ccs_package_approval_id') && $errors->any())
+<div class="notice danger" role="alert"><strong>Package not approved. Review the following:</strong><ul>@foreach($errors->all() as $message)<li>{{ $message }}</li>@endforeach</ul><p>Review the saved conditions, correct any missing details and confirm before retrying.</p></div>
+@endif
 <style>
 @media screen {
 #packagesDialog {padding:0 16px 16px}
@@ -201,9 +210,15 @@ document.addEventListener('DOMContentLoaded', function () {
 <button type="button" class="secondary" data-package-edit="editPackage{{ $rule->id }}">{{ __('Edit Package Details') }}</button>
 @if(!$rule->approved_by_owner)
 @if(app(\App\Services\CcsAdministration::class)->can(auth()->user(),'ccs.warranties.rules.approve','POST'))
-<form method="POST" action="{{ route('ccs.warranties.rules.approve',$rule->id) }}">
+<form method="POST" action="{{ route('ccs.warranties.rules.approve',$rule->id) }}" data-ccs-native-submit data-ccs-package-approval>
 @csrf
-<input type="hidden" name="limit_basis" value="{{ $rule->limit_basis }}"><label><input type="checkbox" name="confirmation" value="1" required style="width:auto"> {{ __('I confirm these warranty conditions are owner-approved.') }}</label><button type="submit">{{ __('Approve Package') }}</button></form>
+<input type="hidden" name="ccs_package_approval_id" value="{{ $rule->id }}">
+<input type="hidden" name="limit_basis" value="{{ $rule->limit_basis }}">
+<p class="ccs-package-approval-basis">{{ __('Warranty Limit Basis') }}: {{ __(['time_first'=>'Time based','distance_first'=>'Distance based','whichever_first'=>'Whichever comes first','custom'=>'Custom - explain in conditions'][$rule->limit_basis] ?? 'Not selected — edit package details') }}</p>
+<label><input type="checkbox" name="confirmation" value="1" required style="width:auto"> {{ __('I confirm these warranty conditions are owner-approved.') }}</label>
+<div class="ccs-package-approval-feedback" data-approval-feedback role="alert" hidden></div>
+<p class="muted" data-approval-progress role="status" hidden></p>
+<button type="submit">{{ __('Approve Package') }}</button></form>
 @endif
 
 @endif
@@ -275,8 +290,52 @@ $('manualWarrantyCustomer').addEventListener('change',async()=>{
 });
 document.querySelectorAll('[data-warranty-part]').forEach(button=>button.addEventListener('click',()=>{jobs.value=button.dataset.warrantyJob;jobs.onchange();fillParts(button.dataset.warrantyPart);partSelect.onchange();$('manualWarrantyDialog').showModal();}));
 const packageEditor={{ Illuminate\Support\Js::from((int)old('package_editor_id',0)) }};if(packageEditor&&$('editPackage'+packageEditor))$('editPackage'+packageEditor).showModal();
-const r94DraftFailed={{ Illuminate\Support\Js::from((bool)old('r94_package_draft')) }};const openPackages={{ Illuminate\Support\Js::from(request()->boolean('packages') || (bool)old('name')) }}||r94DraftFailed;if(openPackages&&!packageEditor){if(r94DraftFailed){if(!$('newPackageDialog').open)$('newPackageDialog').showModal();}else if(!$('packagesDialog').open)$('packagesDialog').showModal();}
+const r94DraftFailed={{ Illuminate\Support\Js::from((bool)old('r94_package_draft')) }};const openPackages={{ Illuminate\Support\Js::from(request()->boolean('packages') || (bool)old('name') || (bool)old('ccs_package_approval_id') || (bool)session('ccs_package_approval_id')) }}||r94DraftFailed;if(openPackages&&!packageEditor){if(r94DraftFailed){if(!$('newPackageDialog').open)$('newPackageDialog').showModal();}else if(!$('packagesDialog').open)$('packagesDialog').showModal();}
 const openManual={{ Illuminate\Support\Js::from((bool)old('repair_job_id')) }};if(openManual&&!openPackages)$('manualWarrantyDialog').showModal();
+})();
+</script>
+<style id="ccs-package-approval-r1-style">
+#packagesDialog [data-ccs-package-approval] .ccs-package-approval-feedback{margin:9px 0;padding:9px 11px;border:1px solid #dc6660;border-radius:8px;color:var(--ink,inherit);overflow-wrap:anywhere}
+#packagesDialog [data-ccs-package-approval] .ccs-package-approval-feedback[hidden],#packagesDialog [data-ccs-package-approval] [data-approval-progress][hidden]{display:none!important}
+#packagesDialog [data-ccs-package-approval] [aria-invalid="true"]{outline:2px solid #dc6660;outline-offset:2px}
+#packagesDialog .ccs-package-approval-basis{font-size:.85em;line-height:1.5;opacity:.85;margin:6px 0}
+</style>
+<script id="ccs-package-approval-r1-script">
+(()=>{
+ const dialog=document.getElementById('packagesDialog');
+ if(!dialog||dialog.dataset.ccsPackageApprovalReady==='1')return;
+ dialog.dataset.ccsPackageApprovalReady='1';
+ const forms=[...dialog.querySelectorAll('form[data-ccs-package-approval]')];
+ const basisValues=['time_first','distance_first','whichever_first','custom'];
+ const t=(en,si)=>/^si(?:[-_]|$)/i.test(document.documentElement.lang)?si:en;
+ for(const form of forms){
+  const confirmation=form.elements.namedItem('confirmation');
+  const basis=form.elements.namedItem('limit_basis');
+  const feedback=form.querySelector('[data-approval-feedback]');
+  const progress=form.querySelector('[data-approval-progress]');
+  const button=form.querySelector('button[type="submit"]');
+  if(!confirmation||!basis||!feedback||!progress||!button)continue;
+  let busy=false;
+  function clear(){feedback.hidden=true;feedback.textContent='';confirmation.removeAttribute('aria-invalid');}
+  function show(msg,focus=false){feedback.textContent=msg;feedback.hidden=false;if(focus){confirmation.setAttribute('aria-invalid','true');confirmation.focus();}}
+  function reset(){busy=false;progress.hidden=true;progress.textContent='';button.removeAttribute('aria-busy');}
+  // Native constraint validation remains active, including when JS fails.
+  form.addEventListener('invalid',event=>{
+   if(event.target===confirmation)show(t('Tick the owner confirmation before approving this package.','Package එක approve කිරීමට පෙර Owner confirmation එක tick කරන්න.'));
+  },true);
+  confirmation.addEventListener('change',()=>{if(confirmation.checked)clear();});
+  form.addEventListener('submit',event=>{
+   if(event.defaultPrevented)return;
+   if(busy){event.preventDefault();return;}
+   clear();
+   if(!confirmation.checked){event.preventDefault();show(t('Tick the owner confirmation before approving this package.','Package එක approve කිරීමට පෙර Owner confirmation එක tick කරන්න.'),true);return;}
+   if(!basisValues.includes(basis.value)){event.preventDefault();show(t('Open Edit Package Details, choose a warranty limit basis, save, then approve.','Edit Package Details තුළ warranty limit basis එක තෝරා save කර නැවත approve කරන්න.'));return;}
+   busy=true;progress.textContent=t('Submitting approval. Checking saved package conditions…','Approval එක submit කර saved conditions පරීක්ෂා කරනවා…');progress.hidden=false;button.setAttribute('aria-busy','true');
+   // Leave native submit, CSRF, server-side owner/terms checks and redirects intact.
+   queueMicrotask(()=>{if(event.defaultPrevented)reset();});
+  });
+  window.addEventListener('pageshow',reset);
+ }
 })();
 </script>
 </div>

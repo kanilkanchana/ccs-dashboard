@@ -19,7 +19,7 @@ class CcsSettingsController extends Controller {
   $data=$request->validate(['custom_accent'=>'nullable|boolean','accent_color'=>['nullable','regex:/^#[0-9a-fA-F]{6}$/'],'accent_brightness'=>'nullable|integer|min:40|max:100','theme'=>['required',Rule::in(['light','dark'])]]);
   DB::transaction(function()use($request,$data){$row=DB::table('ccs_staff_preferences')->where('user_id',$request->user()->id)->lockForUpdate()->first();$prefs=$row?(json_decode($row->preferences,true)?:[]):[];$prefs['theme']=$data['theme'];foreach(['custom_accent','accent_color','accent_brightness'] as $k){if(array_key_exists($k,$data))$prefs[$k]=$k==='custom_accent'?(bool)$data[$k]:$data[$k];}DB::table('ccs_staff_preferences')->updateOrInsert(['user_id'=>$request->user()->id],['preferences'=>json_encode($prefs),'created_at'=>$row->created_at??now(),'updated_at'=>now()]);});
   app(CcsAdministration::class)->audit($request->user()->id,'staff_theme_saved','user',$request->user()->id,['theme'=>$data['theme']]);
-  return back()->with('success',__('Theme saved.'));
+  return back()->with('success',__('Theme saved.'))->with('ccs_r102_theme_notice',true);
  }
  public function preferences(Request $request){
   $data=$request->validate(['touch_mode'=>'nullable|boolean','scanner'=>'required|in:camera,reader,manual','paper'=>'required|in:a4,80mm,58mm','invoice_locale'=>['required',Rule::in(array_keys(config('ccs_admin.locales')))],'label_width'=>'required|integer|min:25|max:100','label_height'=>'required|integer|min:15|max:100','notify_jobs'=>'nullable|boolean','notify_stock'=>'nullable|boolean','notify_warranty'=>'nullable|boolean','notify_claims'=>'nullable|boolean']);
@@ -68,16 +68,16 @@ class CcsSettingsController extends Controller {
   $data=$request->validate(['id'=>['nullable','integer',Rule::exists('users','id')->whereNull('ccs_archived_at')],'name'=>'required|string|max:150','role'=>'required|in:owner,manager,cashier,technician','active'=>'required|boolean']);
   $name=trim($data['name']);if($name==='')throw ValidationException::withMessages(['name'=>'Enter a name.']);
   $tech=$data['role']==='technician';
-  if(!$tech){$request->merge(['email'=>mb_strtolower(trim((string)$request->input('email')))]);$data+=$request->validate(['email'=>['required','email','max:255',Rule::unique('users','email')->ignore($data['id']??null)],'password'=>['nullable','string','min:12','max:128','confirmed']]);}
+  if(!$tech){$request->merge(['email'=>mb_strtolower(trim((string)$request->input('email')))]);$data+=$request->validate(['email'=>['required','email','max:255',Rule::unique('users','email')->ignore($data['id']??null)],'password'=>['nullable','string','min:6','max:128','confirmed']]);}
   DB::transaction(function()use($request,$data,$name,$tech,$admin){
    $existing=isset($data['id'])?DB::table('users')->where('id',$data['id'])->whereNull('ccs_archived_at')->lockForUpdate()->first():null;
    if(isset($data['id'])&&!$existing)throw ValidationException::withMessages(['id'=>'Staff record is no longer available.']);
    $wasOwner=$existing&&$admin->role($existing)==='owner';$wasTech=$existing&&$admin->role($existing)==='technician';
    if(($data['role']==='owner')!==$wasOwner)throw ValidationException::withMessages(['role'=>'Owner privileges cannot be created or transferred here.']);
    if($wasOwner&&($data['email']!==mb_strtolower($existing->email)||(!$request->boolean('active')&&(int)$existing->id===(int)$request->user()->id)))throw ValidationException::withMessages(['active'=>'Keep your own owner account active. Owner email cannot be changed here.']);
-   if($wasOwner&&!empty($data['password']))throw ValidationException::withMessages(['password'=>'Use Security to change your own owner password.']);
+   if($wasOwner&&!empty($data['password']))throw ValidationException::withMessages(['password'=>'Use Security to change your own Owner Account.']);
    if(!$tech&&in_array($data['email'],config('ccs_admin.owner_emails',[]),true)&&!$wasOwner)throw ValidationException::withMessages(['email'=>'This email is reserved for an owner.']);
-   if(!$tech&&(!$existing||$wasTech)&&empty($data['password']))throw ValidationException::withMessages(['password'=>'Set a new password of at least 12 characters for this login account.']);
+   if(!$tech&&(!$existing||$wasTech)&&empty($data['password']))throw ValidationException::withMessages(['password'=>'Set a new password of at least 6 characters for this login account.']);
    if($tech){
     $email=$wasTech?$existing->email:'technician-'.bin2hex(random_bytes(16)).'@personnel.invalid';
     $duplicate=DB::table('users')->where('ccs_role','technician')->whereNull('ccs_archived_at')->when($existing,fn($q)=>$q->where('id','!=',$existing->id))->whereRaw('LOWER(TRIM(name)) = ?',[mb_strtolower($name)])->exists();
@@ -96,20 +96,87 @@ class CcsSettingsController extends Controller {
   },3);
   return redirect()->route('ccs.settings.users')->with('success','Staff record saved. Other sessions revoked where applicable.');
  }
+ // CCS_OWNER_ACCOUNT_R4: separate authenticated self-service actions; preserve the existing user ID.
  public function ownerPassword(Request $request){
-  $admin=app(CcsAdministration::class);abort_unless($admin->owner($request->user()),403);
-  $data=$request->validate(['current_password'=>'required|current_password:web','password'=>'required|string|min:12|max:128|confirmed']);
-  $hash=Hash::make($data['password']);$id=$request->user()->id;
-  DB::transaction(function()use($request,$admin,$id,$hash){
+  $admin=app(CcsAdministration::class);
+  abort_unless($admin->owner($request->user('web')),403);
+  $base=$request->validate([
+   'owner_action'=>'required|in:name,email,password',
+   'current_password'=>'required|string|current_password:web',
+  ]);
+  $action=$base['owner_action'];
+  // Only the selected section may change its own fields. Ignore fields from other sections.
+  if($action==='name'){
+   $value=$request->input('owner_name');
+   if(is_string($value))$request->merge(['owner_name'=>trim($value)]);
+   $data=$request->validate(['owner_name'=>'required|string|max:150']);
+  }elseif($action==='email'){
+   foreach(['owner_email','owner_email_confirmation'] as $key){
+    $value=$request->input($key);
+    if(is_string($value))$request->merge([$key=>mb_strtolower(trim($value))]);
+   }
+   $data=$request->validate([
+    'owner_email'=>'required|string|email|max:255|confirmed',
+    'owner_email_confirmation'=>'required|string|email|max:255',
+   ]);
+  }else{
+   $data=$request->validate(['password'=>'required|string|min:6|max:128|confirmed']);
+  }
+  $id=(int)$request->user('web')->id;
+  $hash=$action==='password'?Hash::make($data['password']):null;
+  $result=DB::transaction(function()use($request,$admin,$id,$hash,$data,$action){
    $user=DB::table('users')->where('id',$id)->lockForUpdate()->first();
+   abort_unless($user&&$admin->owner($user),403);
    if(!Hash::check($request->input('current_password'),$user->password))throw ValidationException::withMessages(['current_password'=>'Current password has changed. Sign in again.']);
+   $email=$action==='email'?$data['owner_email']:$user->email;
+   $name=$action==='name'?$data['owner_name']:$user->name;
+   $emailChanged=$email!==$user->email;$nameChanged=$name!==$user->name;
+   if($emailChanged){
+    // R3: only reclaim an archived, disabled, non-privileged staff account's email.
+    $reserved=array_map(fn($value)=>mb_strtolower(trim((string)$value)),array_merge(config('ccs_admin.owner_emails',[]),config('ccs_warranty.approver_emails',[])));
+    if($email!==mb_strtolower((string)$user->email)&&in_array($email,$reserved,true))throw ValidationException::withMessages(['owner_email'=>'This address is reserved for a privileged account. Use a different email.']);
+    $matches=DB::table('users')->where('id','!=',$id)->whereRaw('LOWER(email) = ?',[$email])->orderBy('id')->lockForUpdate()->get();
+    foreach($matches as $match){
+     if(empty($match->ccs_archived_at)||(bool)$match->ccs_active||!in_array($admin->role($match),['cashier','manager'],true)||in_array(mb_strtolower((string)$match->email),$reserved,true))throw ValidationException::withMessages(['owner_email'=>'That email belongs to another active, non-archived or protected account. No accounts were changed.']);
+    }
+    foreach($matches as $match){
+     $replacement='archived-staff-'.$match->id.'-'.bin2hex(random_bytes(12)).'@archive.invalid';
+     $updated=DB::table('users')->where('id',$match->id)->where('ccs_active',false)->whereNotNull('ccs_archived_at')->update(['email'=>$replacement,'email_verified_at'=>null,'remember_token'=>null,'ccs_session_version'=>(int)$match->ccs_session_version+1,'updated_at'=>now()]);
+     if($updated!==1)throw ValidationException::withMessages(['owner_email'=>'The archived account changed. Reload and try again.']);
+     DB::table('sessions')->where('user_id',$match->id)->delete();
+     $admin->audit($id,'archived_staff_email_released','user',$match->id,['reassigned_to_owner_id'=>$id]);
+    }
+    // Invalidate reset tokens for both addresses before ownership changes.
+    // Otherwise a token issued to the former account could reset the new owner.
+    DB::table('password_reset_tokens')->whereRaw('LOWER(email) = ?',[$email])->delete();
+    DB::table('password_reset_tokens')->whereRaw('LOWER(email) = ?',[mb_strtolower((string)$user->email)])->delete();
+   }
+   // Persist only the role already verified above. Never accept a role or target ID from the form.
+   if(!$emailChanged&&!$nameChanged&&$hash===null)return null;
    $version=(int)$user->ccs_session_version+1;
-   DB::table('users')->where('id',$id)->update(['password'=>$hash,'remember_token'=>null,'ccs_session_version'=>$version,'updated_at'=>now()]);
+   $changes=['ccs_role'=>'owner','remember_token'=>null,'ccs_session_version'=>$version,'updated_at'=>now()];
+   if($nameChanged)$changes['name']=$name;
+   if($emailChanged){$changes['email']=$email;$changes['email_verified_at']=null;}
+   if($hash!==null){
+    $changes['password']=$hash;
+    DB::table('password_reset_tokens')->whereRaw('LOWER(email) = ?',[mb_strtolower((string)$user->email)])->delete();
+   }
+   DB::table('users')->where('id',$id)->update($changes);
    DB::table('sessions')->where('user_id',$id)->where('id','!=',$request->session()->getId())->delete();
-   $request->session()->put('ccs_staff_version',$version);$request->session()->put('ccs_password_fingerprint',hash('sha256',$hash));
-   $admin->audit($id,'owner_password_changed','user',$id);
+   $admin->audit($id,'owner_account_updated','user',$id,['name_changed'=>$nameChanged,'email_changed'=>$emailChanged,'password_changed'=>$hash!==null]);
+   if($hash!==null)$admin->audit($id,'owner_password_changed','user',$id);
+   return ['version'=>$version,'fingerprint'=>hash('sha256',$hash??$user->password)];
   },3);
-  $request->session()->regenerate();return back()->with('success','Owner password changed. Other sessions revoked.');
+  if($result===null)return redirect()->route('ccs.settings')->withFragment('settings-security')->with('success','No account changes to save.');
+  $request->session()->put('ccs_staff_version',$result['version']);
+  $request->session()->put('ccs_password_fingerprint',$result['fingerprint']);
+  $request->session()->regenerate();
+  $message=match($action){
+   'name'=>'Display name updated. Other sessions revoked.',
+   'email'=>'Login email updated. Other sessions revoked. Use the new email at your next login.',
+   'password'=>'Password updated. Other sessions revoked.',
+  };
+  return redirect()->route('ccs.settings')->withFragment('settings-security')->with('success',$message);
  }
  public function audit(Request $request){
    // R98: reuse the existing staff-guarded audit route; owner-only full contact details.

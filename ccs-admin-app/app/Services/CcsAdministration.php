@@ -17,7 +17,7 @@ class CcsAdministration {
   if(in_array($route,['ccs.dashboard','dashboard','ccs.settings','ccs.settings.language','ccs.settings.preferences','ccs.settings.ui-mode','ccs.settings.input-method','ccs.settings.theme'],true))return true;
   if(str_starts_with($route,'ccs.settings')||str_starts_with($route,'ccs.gmail.')||str_starts_with($route,'ccs.messages.')||in_array($route,['ccs.stock.trial','ccs.warranties.approve','ccs.warranties.rules.approve','ccs.claims.decision','ccs.pos.rules.decision','ccs.warranties.reminders','ccs.website.facebook.connection','ccs.website.facebook.settings'],true))return false;
   if(str_starts_with($route,'ccs.website.content')||str_starts_with($route,'ccs.website.facebook.'))return $role==='manager';
-  if(str_starts_with($route,'ccs.website.'))return in_array($route,['ccs.website.index','ccs.website.show','ccs.website.update','ccs.website.save-customer','ccs.website.vehicle','ccs.website.convert'],true);
+  if(str_starts_with($route,'ccs.website.'))return $role==='manager' && in_array($route,['ccs.website.index','ccs.website.show','ccs.website.update','ccs.website.save-customer','ccs.website.vehicle','ccs.website.convert'],true);
   if(str_starts_with($route,'ccs.customer-access'))return str_starts_with($route,'ccs.customer-access.serial-preview')&&$method==='GET';
   foreach(['ccs.customers','ccs.vehicles','ccs.jobs','ccs.stock','ccs.pos','ccs.invoices','ccs.invoice-items','ccs.payments','ccs.credit','ccs.warranties','ccs.claims','ccs.notifications','ccs.serial-records'] as $prefix)if($route===$prefix||str_starts_with($route,$prefix.'.'))return true;
   return in_array($route,['ccs.purchases','ccs.api.search.nic'],true);

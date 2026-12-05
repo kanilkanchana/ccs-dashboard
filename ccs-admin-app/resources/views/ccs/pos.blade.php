@@ -3,7 +3,13 @@
 @section('body-class', 'r3-pos-page')
 @section('content')
 <div class="eyebrow">{{ __('SALES') }}</div><div class="heading"><div><h1>{{ __('Item invoice · POS') }}</h1><p>{{ __('Sell inventory items to customers and prepare invoices for payment finalization.') }}</p></div><div class="actions"><a class="btn" href="{{ route('ccs.payments.index') }}">{{ __('Credit & Sales') }}</a><button class="btn" type="button" data-r3-clear-cart>{{ __('Clear cart') }}</button></div></div>
-<div class="ccs-pos r3-pos" id="ccsPos"><form method="POST" action="{{ route('ccs.pos.save') }}" id="posForm" class="pos-layout" data-r7-pos-form novalidate>@csrf<div class="pos-left"><section class="card v70-job-queue" id="r3CustomerCard"><div class="cardhead"><div><h2>{{ __('Customer') }}</h2><p>{{ __('Search a registered customer, vehicle or Job Card. Only unbilled Ready / Completed jobs can be selected.') }}</p></div></div><div class="cardbody"><div id="r3Registered"><div class="pos-job-row"><div><label for="openJobPicker">{{ __('Search Customer (Name, Plate Number, or Phone) *') }}</label><input id="openJobPicker" autocomplete="off" maxlength="150" aria-expanded="false" aria-controls="inlineJobResults" aria-autocomplete="list" placeholder="{{ __('Customer name, ID, NIC, phone, plate or job number') }}"><div id="inlineJobDropdown" class="r23-job-dropdown" hidden><div id="inlineJobResults"></div><p id="inlineJobMessage" role="status"></p></div><button id="restoreJobSelection" type="button" class="pos-small" hidden>{{ __('Keep previous job') }}</button><p id="selectedJobText" class="pos-hint">{{ __('No customer / vehicle selected') }}</p>
+<div class="ccs-pos r3-pos" id="ccsPos"><form method="POST" action="{{ route('ccs.pos.save') }}" id="posForm" class="pos-layout" data-r7-pos-form novalidate>@csrf<div class="pos-left"><section class="card v70-job-queue" id="r3CustomerCard"><div class="cardhead"><div><h2>{{ __('Customer') }}</h2><p>{{ __('Search a registered customer, vehicle or Job Card. Only unbilled Ready / Completed jobs can be selected.') }}</p></div></div><div class="cardbody"><!-- CCS_WALKIN_R1_UI -->
+<div class="ccs-sale-modes" role="group" aria-label="{{ __('Sale type') }}">
+ <label><input type="radio" name="ccs_pos_sale_mode" value="registered" checked><span>{{ __('Registered / Job') }}</span></label>
+ <label><input type="radio" name="ccs_pos_sale_mode" value="walkin"><span>{{ __('Walk-in Parts Sale') }}</span></label>
+</div>
+<div id="ccsWalkinInfo" hidden><!-- CCS_COUNTER_REGISTERED_R2_UI --><!-- CCS_COUNTER_CHECKOUT_R3_UI --><!-- CCS_COUNTER_AUTO_SELECT_R4 --><!-- CCS_COUNTER_IDENTITY_R5_UI --><p class="pos-hint">{{ __('Sell eligible parts without a Job Card. Registered and unregistered customers are accepted.') }}</p><div id="ccsCounterOptions" class="ccs-counter-options"><label for="ccsCounterSearch">{{ __('Search registered customer (optional)') }}</label><input id="ccsCounterSearch" type="search" autocomplete="off" maxlength="150" placeholder="{{ __('Search name, customer ID, phone or NIC') }}"><div id="ccsCounterResults" hidden></div><div id="ccsCounterChosen" hidden></div><button type="button" class="pos-small" id="ccsCounterRemove" hidden>{{ __('Remove customer selection') }}</button><p id="ccsCounterStatus" class="pos-hint" role="status"></p><small>{{ __('Leave search empty for an unregistered buyer. Name, phone / WhatsApp and NIC are required at checkout.') }}</small></div></div>
+<div id="r3Registered"><div class="pos-job-row"><div><label for="openJobPicker">{{ __('Search Customer (Name, Plate Number, or Phone) *') }}</label><input id="openJobPicker" autocomplete="off" maxlength="150" aria-expanded="false" aria-controls="inlineJobResults" aria-autocomplete="list" placeholder="{{ __('Customer name, ID, NIC, phone, plate or job number') }}"><div id="inlineJobDropdown" class="r23-job-dropdown" hidden><div id="inlineJobResults"></div><p id="inlineJobMessage" role="status"></p></div><button id="restoreJobSelection" type="button" class="pos-small" hidden>{{ __('Keep previous job') }}</button><p id="selectedJobText" class="pos-hint">{{ __('No customer / vehicle selected') }}</p>
  <div class="pos-hint" style="display:flex;gap:12px;flex-wrap:wrap"><a href="{{ route('ccs.jobs',['new'=>1]) }}">{{ __('+ New Repair Job') }}</a><a href="{{ route('ccs.customers',['register'=>1]) }}">{{ __('+ Register Customer / Vehicle') }}</a></div>
  <select id="jobPick" name="repair_job_id" hidden aria-hidden="true"><option value="">{{ __('Choose a repair job') }}</option>@foreach($jobs as $job)<option value="{{ $job->id }}" @disabled(!\App\Services\CcsJobBillingGate::allowed($job->status??null)) @selected(\App\Services\CcsJobBillingGate::allowed($job->status??null) && ($preselectedJob->id ?? old('repair_job_id')) == $job->id)>{{ $job->registration_number }} · {{ $job->customer_name }} · {{ $job->phone }} · {{ $job->job_number }}</option>@endforeach</select></div></div>
 
@@ -48,7 +54,7 @@
  <div class="cardhead"><div><h2>{{ __('Cart') }}</h2><p>{{ __('Adjust quantities or select Battery Module serials / sealed packs below') }}</p></div><div class="inline pos-cart-heading"><span id="cartCount">0 {{ __('items') }}</span><button type="button" class="pos-small" id="clearItems">{{ __('Clear') }}</button></div>
 </div><div class="cardbody"><div class="pos-toast" id="posMessage" role="alert"></div>
  <div class="pos-items"><div id="itemRows" class="pos-cart-list" aria-live="polite"></div></div>
- <div id="postLines"></div><input type="hidden" name="initial_request_token" value="{{ old('initial_request_token',(string) Illuminate\Support\Str::uuid()) }}">  
+ <div id="postLines"></div><!-- CCS_CART_CLEANUP_R6 --><input type="hidden" name="initial_request_token" value="{{ old('initial_request_token',(string) Illuminate\Support\Str::uuid()) }}">  
 
  </div></section><section class="card"><div class="cardhead"><div><h2>{{ __('Recent item invoices') }}</h2><p>{{ __('Saved POS invoices appear here') }}</p></div><a class="btn small" href="{{ route('ccs.payments.index') }}">{{ __('Payment Finalization') }}</a></div><div class="tablewrap"><table class="tbl"><thead><tr><th>{{ __('Invoice') }}</th><th>{{ __('Customer') }}</th><th>{{ __('Total (LKR)') }}</th><th>Paid (LKR)</th><th>Outstanding (LKR)</th><th>{{ __('Status') }}</th><th>{{ __('Actions') }}</th></tr></thead><tbody>@forelse(collect($dueInvoices)->take(10) as $inv)<tr><td><a class="link" href="{{ route('ccs.invoices.show',$inv->id) }}">{{ $inv->invoice_number }}</a></td><td>{{ $inv->customer_name }}<span class="sub">{{ $inv->registration_number }}</span></td><td>{{ number_format($inv->total_lkr,2) }}</td><td>{{ number_format(max(0,round((float)$inv->total_lkr-(float)$inv->balance,2)),2) }}</td><td>{{ number_format($inv->balance,2) }}</td><td><span class="badge {{ $inv->status==='draft'?'orange':($inv->balance>0?'red':'green') }}">{{ __(ucfirst(str_replace('_',' ',$inv->status))) }}</span></td><td><a class="btn small" href="{{ route('ccs.invoices.show',$inv->id) }}">{{ __('View') }}</a></td></tr>@empty<tr><td colspan="7"><div class="empty">{{ __('No matching records') }}</div></td></tr>@endforelse</tbody></table></div></section></div><aside class="card pos-sticky pos-summary" aria-label="{{ __('Invoice summary') }}"><div class="cardhead"><div><h2>{{ __('Invoice summary') }}</h2><p>{{ __('Discounts, payment method & credit loan') }}</p></div></div><div class="cardbody pos-cart-footer">
  <div class="pos-money"><span>{{ __('Subtotal') }}</span><strong id="subtotalText">Rs. 0.00</strong></div>
@@ -110,23 +116,28 @@
 </section>
 <p id="ccs-pos-submit-status" class="notice danger" role="alert" hidden></p><div class="pos-actions"><button type="button" class="btn pos-action" id="previewBtn">{{ __('Preview Invoice') }}</button><button type="button" class="btn primary pos-primary" id="saveBtn" form="posForm">{{ __('Save invoice / Review payment') }}</button></div>
  </div>
- <input type="hidden" id="finalNic" name="credit_nic"><input type="hidden" id="finalAddress" name="credit_address"><input type="hidden" id="finalEmail" name="credit_email">
+ <input type="hidden" id="finalNic" name="credit_nic"><input type="hidden" id="finalAddress" name="credit_address"><input type="hidden" id="finalEmail" name="credit_email"><input type="hidden" id="ccsWalkinName" name="walkin_customer_name"><input type="hidden" id="ccsWalkinPhone" name="walkin_customer_phone"><input type="hidden" id="ccsWalkinConfirmed" name="walkin_credit_confirmed" value="0"><input type="hidden" id="ccsCounterCustomerId" name="walkin_registered_customer_id" value="">
  </aside></form>
 <!-- CREDIT CONFIRMATION MODAL -->
  <div class="pos-layer" id="creditConfirmModal" role="dialog" aria-modal="true">
     <div class="pos-dialog" style="width: min(500px, 100%);">
         <header style="margin-bottom: 15px;">
-            <h2 style="color: #ffcc00;">{{ __('Confirm Credit Customer Details') }}</h2>
+            <h2 style="color: #ffcc00;">{{ __('Customer Details / Checkout') }}</h2>
             <button class="pos-small" type="button" data-close="creditConfirmModal" style="background: #62262b; border: 1px solid #ffaaaa; color: #fff;">{{ __('✕ Cancel') }}</button>
         </header>
 
-        <p style="color: #a9c9c1; font-size: 13px; margin-bottom: 15px;">කරුණාකර ණයට භාණ්ඩ ලබාගන්නා පාරිභෝගිකයාගේ විස්තර තහවුරු කරන්න.</p>
+        <p id="ccsCheckoutIntro" style="color: #a9c9c1; font-size: 13px; margin-bottom: 15px;">කරුණාකර ණයට භාණ්ඩ ලබාගන්නා පාරිභෝගිකයාගේ විස්තර තහවුරු කරන්න.</p>
 
         <div style="margin-bottom: 15px;">
             <label style="color: #b4f6c8; font-size: 12px; margin-bottom: 5px; display: block;">{{ __('Customer Name') }}</label>
-            <input type="text" id="modalCustName" readonly style="width: 100%; border: 1px solid #4b7770; background: #07131e; color: #8ea8a2;">
+            <input type="text" id="modalCustName" readonly maxlength="150" autocomplete="name" style="width:100%">
         </div>
 
+        <div id="ccsWalkinPhoneRow" style="margin-bottom:15px" hidden>
+            <label for="modalWalkinPhone">{{ __('Phone / WhatsApp Number') }}</label>
+            <input type="tel" id="modalWalkinPhone" maxlength="30" autocomplete="tel" placeholder="0771234567 / +94771234567" style="width:100%">
+        </div>
+        <p id="ccsWalkinCreditHint" class="pos-hint" hidden>{{ __('Customer details are saved to this invoice, not to the shared Walk-in profile.') }}</p>
         <div style="margin-bottom: 15px;">
             <label style="color: #b4f6c8; font-size: 12px; margin-bottom: 5px; display: block;">{{ __('NIC Number (optional)') }}</label>
             <input type="text" id="modalNic" maxlength="20" placeholder="Eg: 200312345678 or 981234567V" style="width: 100%; border: 1px solid #ffcc00;">
@@ -142,7 +153,8 @@
             <input type="text" id="modalAddress" required maxlength="500" placeholder="Enter full address" style="width: 100%; border: 1px solid #ffcc00;">
         </div>
 
-        <button type="button" id="confirmCreditBtn" class="pos-primary" style="width: 100%; background: #a1ecb7; color: #062019; font-size: 14px; padding: 12px;">{{ __('Confirm & Save Transaction →') }}</button>
+        <button type="button" id="confirmCreditBtn" class="pos-primary" style="width: 100%; background: #a1ecb7; color: #062019; font-size: 14px; padding: 12px;">{{ __('Next & Checkout') }}</button>
+
     </div>
  </div>
 
@@ -251,6 +263,8 @@
 <script>
 let isCreditConfirming = false;
 const form = document.getElementById('posForm');
+window.ccsIsWalkin=()=>form.querySelector('[name="ccs_pos_sale_mode"]:checked')?.value==='walkin';
+const ccsWalkinEndpoint={{ Illuminate\Support\Js::from(route('ccs.pos.rules.walkin')) }};
 
 // Manage form submission for credit tick logic
 const finalizeButton = document.getElementById('saveBtn');
@@ -280,12 +294,20 @@ async function sendPosSale() {
     if(!discountPercent.checkValidity()){
         closeLayer('creditConfirmModal');
         discountPercent.reportValidity();
+        isCreditConfirming=false;
         return;
     }
     const creditButton = document.getElementById('confirmCreditBtn');
     const creditLabel = creditButton.textContent;
     const status = document.getElementById('ccs-pos-submit-status');
     const data = new FormData(form);
+    const walkin=window.ccsIsWalkin();
+    if(walkin){
+        data.delete('repair_job_id');
+    }else{
+        for(const name of ['walkin_customer_name','walkin_customer_phone','walkin_credit_confirmed','walkin_registered_customer_id'])data.delete(name);
+    }
+    data.delete('ccs_pos_sale_mode');
     if (!data.get('rules_submission')) data.set('rules_submission', data.get('initial_request_token'));
     if (Number(data.get('discount')) > 0) data.set('rules_confirm', '1');
     data.delete('pos_complete_full_payment');
@@ -295,7 +317,7 @@ async function sendPosSale() {
     finalizeButton.textContent = 'Saving…';
     status.hidden = true;
     try {
-        const response = await fetch(form.action, {
+        const response = await fetch(walkin?ccsWalkinEndpoint:form.action, {
             method:'POST',
             body:data,
             credentials:'same-origin',
@@ -339,7 +361,7 @@ function reviewPosSale(event) {
     const credit = document.getElementById('isCreditSaleCheckbox');
     document.getElementById('ccs-pos-submit-status').hidden = true;
 
-    if (!job.value) {
+    if (!window.ccsIsWalkin() && !job.value) {
         showPosSubmitError('Select the registered customer’s exact Ready / Completed Job Card.');
         const picker = document.getElementById('ccs-pos-finalize-feedback');
         if (picker) picker.hidden = false;
@@ -353,15 +375,39 @@ function reviewPosSale(event) {
     if (Number(document.getElementById('discount').value) > 0
         && !confirm('Review the discount before saving. Confirm these changes?')) return;
     const checkoutTotals=window.ccsPosCheckoutTotals?.();
-    if ((credit.checked || (checkoutTotals?.given>0 && checkoutTotals?.due>0)) && !isCreditConfirming) {
-        const customer=window.ccsR87SelectedJob?.();
-        document.getElementById('modalCustName').value = customer?.customer_name || document.getElementById('selectedJobText').textContent.trim();
-        document.getElementById('modalNic').value=customer?.nic||'';
-        document.getElementById('modalEmail').value=customer?.email||'';
-        document.getElementById('modalAddress').value=customer?.address||'';
+    const walkin=window.ccsIsWalkin();
+    const creditNeeded=credit.checked||(checkoutTotals?.due>0&&(walkin||checkoutTotals?.given>0));
+    if (creditNeeded || (walkin&&!window.ccsCounterSelected?.())) {
+        const customer=walkin?window.ccsCounterSelected?.():window.ccsR87SelectedJob?.();
+        const name=document.getElementById('modalCustName'), phone=document.getElementById('modalWalkinPhone');
+        const unknown=walkin&&!customer;
+        name.readOnly=!walkin||!!customer;name.required=walkin;
+        phone.required=walkin;phone.disabled=!walkin;
+        const nic=document.getElementById('modalNic');nic.required=unknown;
+        const nicLabel=nic.previousElementSibling;if(nicLabel?.tagName==='LABEL')nicLabel.textContent=unknown?'NIC / ID Number *':'NIC Number (optional)';
+        const addr=document.getElementById('modalAddress'),mail=document.getElementById('modalEmail');
+        if(mail.dataset.ccsOriginalRequired===undefined)mail.dataset.ccsOriginalRequired=String(mail.required);
+        addr.required=!walkin;mail.required=mail.dataset.ccsOriginalRequired==='true'&&(!walkin||creditNeeded);
+        const heading=document.getElementById('creditConfirmModal').querySelector('h2');if(heading)heading.textContent=walkin?(unknown?'Customer Details / Checkout':'Confirm Credit Customer Details'):'Confirm Credit Customer Details';
+        const hint=document.getElementById('ccsWalkinCreditHint');hint.textContent=unknown?'Name, phone / WhatsApp and NIC are required for every unregistered sale. Address is optional.':'Confirm the saved customer details. NIC and address are optional.';
+        const intro=document.getElementById('ccsCheckoutIntro');if(intro)intro.textContent=walkin?'Review customer information for this counter sale.':'Confirm the credit customer details before saving.';
+        const nameLabel=name.previousElementSibling;if(nameLabel?.tagName==='LABEL')nameLabel.textContent=walkin?'Customer Name *':'Customer Name';
+        const phoneLabel=phone.previousElementSibling;if(phoneLabel?.tagName==='LABEL')phoneLabel.textContent='Phone / WhatsApp Number *';
+        const addrLabel=addr.previousElementSibling;if(addrLabel?.tagName==='LABEL')addrLabel.textContent=walkin?'Address (optional)':'Address *';
+        document.getElementById('ccsWalkinPhoneRow').hidden=!walkin;
+        document.getElementById('ccsWalkinCreditHint').hidden=!walkin;
+        name.value=walkin?(customer?.customer_name||document.getElementById('ccsWalkinName').value):(customer?.customer_name||document.getElementById('selectedJobText').textContent.trim());
+        phone.value=walkin?(document.getElementById('ccsWalkinPhone').value||customer?.phone||''):'';
+        document.getElementById('modalNic').value=walkin?(document.getElementById('finalNic').value||customer?.nic||''):(customer?.nic||'');
+        document.getElementById('modalEmail').value=walkin?(document.getElementById('finalEmail').value||customer?.email||''):(customer?.email||'');
+        document.getElementById('modalAddress').value=walkin?(document.getElementById('finalAddress').value||customer?.address||''):(customer?.address||'');
+        document.getElementById('ccsWalkinConfirmed').value='0';
         openLayer('creditConfirmModal');
+        if(walkin)(name.readOnly?phone:name).focus();
         return;
     }
+    // A fully paid counter sale does not need a named debt record.
+    if(walkin)window.ccsClearWalkinDetails?.();
     sendPosSale();
 }
 finalizeButton.addEventListener('click', reviewPosSale);
@@ -377,6 +423,19 @@ document.getElementById('confirmCreditBtn').addEventListener('click', function()
     if(!emailField.reportValidity() || !document.getElementById('modalAddress').reportValidity())return;
     if(nicVal && !/^(?:[0-9]{12}|[0-9]{9}[vVxX])$/.test(nicVal)){alert('Enter a valid NIC or leave it empty.');return;}
     
+    if(window.ccsIsWalkin()){
+        const name=document.getElementById('modalCustName'),phone=document.getElementById('modalWalkinPhone');
+        name.value=name.value.trim();phone.value=phone.value.trim();
+        const guest=!window.ccsCounterSelected?.();
+        const id=document.getElementById('modalNic');id.value=id.value.trim().toUpperCase();
+        if(!name.reportValidity()||!phone.reportValidity()||(guest&&!id.reportValidity()))return;
+        if(guest&&!/^(?:[0-9]{12}|[0-9]{9}[VX])$/.test(id.value)){alert('Enter a valid NIC / ID number.');id.focus();return;}
+        const digits=phone.value.replace(/[\s()-]/g,'');
+        if(digits&&!/^(?:0[1-9][0-9]{8}|[1-9][0-9]{8}|94[1-9][0-9]{8}|0094[1-9][0-9]{8}|\+[1-9][0-9]{7,14})$/.test(digits)){alert('Enter a valid phone number.');phone.focus();return;}
+        document.getElementById('ccsWalkinName').value=name.value;
+        document.getElementById('ccsWalkinPhone').value=phone.value;
+        document.getElementById('ccsWalkinConfirmed').value='1';
+    }
     // Assign values to hidden inputs
     document.getElementById('finalNic').value = nicVal;
     document.getElementById('finalAddress').value = addressVal;
@@ -561,10 +620,10 @@ function render(){
  });totals();window.dispatchEvent(new Event('ccs-cart-changed'));
 }
 function add(){const desc=$('entryDesc').value.trim(),qty=numeric($('entryQty').value),price=numeric($('entryPrice').value);$('posMessage').classList.remove('show');if(!desc||desc.length>200)return alertUser('Enter a service or part name.');if(!Number.isFinite(qty)||qty<=0||qty>10000)return alertUser('Enter a valid quantity.');if(!Number.isFinite(price)||price<0||price>99999999)return alertUser('Enter a valid unit price.');if(items.length>=20)return alertUser('Maximum 20 items per invoice.');const origin=$('entryType').value,serial=origin==='service'?'':$('entrySerial').value.trim();if(serial&&qty!==1)return alertUser('Add each serialized part with quantity 1.');if(serial&&items.some(it=>it.serial&&it.serial.toUpperCase()===serial.toUpperCase()))return alertUser('That serial is already on this invoice.');items.push({desc,qty,price,origin,serial,requiresSerial:origin!=='service'&&($('entryRequiresSerial').checked||$('entryIsModule').checked),isModule:origin!=='service'&&$('entryIsModule').checked,modulePosition:origin!=='service'&&$('entryIsModule').checked&&$('entryModulePosition').value!==''?Number($('entryModulePosition').value):null,moduleVoltage:origin!=='service'&&$('entryIsModule').checked&&$('entryModuleVoltage').value!==''?Number($('entryModuleVoltage').value):null,year:$('entryYear').value.trim(),condition:$('entryCondition').value.trim(),supplier:$('entrySupplier').value.trim()});$('entryYear').value='';$('entryCondition').value='';$('entrySupplier').value='';$('entryDesc').value='';$('entryQty').value='1';$('entryPrice').value='0';$('entrySerial').value='';render();$('entryDesc').focus();window.dispatchEvent(new Event('ccs-r42-part-added'));}  
-window.validate = function(){if(!$('jobPick').value){form.dispatchEvent(new Event('ccs-show-jobs'));$('openJobPicker').focus();$('openJobPicker').click();return false}if(!items.length){alertUser('Add at least one item before saving.');return false}const {subtotal,discount}=totals();if(!$('r48DiscountPercent').checkValidity()){$('r48DiscountPercent').reportValidity();return false}if(discount>subtotal||!$('discount').checkValidity()){$('discount').reportValidity();return false}if(!$('givenMoney').checkValidity()){$('givenMoney').reportValidity();return false}return true}  
+window.validate = function(){if(window.ccsCounterNeedsSelection?.()){alertUser('Select a search result or clear the search to continue without registration.');return false}if(!window.ccsIsWalkin()&&!$('jobPick').value){form.dispatchEvent(new Event('ccs-show-jobs'));$('openJobPicker').focus();$('openJobPicker').click();return false}if(!items.length){alertUser('Add at least one item before saving.');return false}if(window.ccsIsWalkin()&&items.some(it=>(!it.stockPartId&&it.origin!=='manual_part')||it.isModule)){alertUser('Vehicle service and battery module installation require Registered / Job. Other serialized and warranty parts can be sold in Walk-in.');return false}const {subtotal,discount}=totals();if(!$('r48DiscountPercent').checkValidity()){$('r48DiscountPercent').reportValidity();return false}if(discount>subtotal||!$('discount').checkValidity()){$('discount').reportValidity();return false}if(!$('givenMoney').checkValidity()){$('givenMoney').reportValidity();return false}return true}  
 window.openLayer = function(id){$(id).classList.add('open');$(id).querySelector('[data-close]')?.focus()}
 window.closeLayer = function(id){$(id).classList.remove('open')}  
-function preview(){if(!validate())return;const data=totals(),area=$('previewBody');area.replaceChildren();const heading=el('p','CCS SOLUTIONS · Draft Preview (not saved)');heading.className='pos-subtext';area.append(heading);const choice=$('jobPick');area.append(el('p','Job: '+$('selectedJobText').textContent));
+function preview(){if(!validate())return;const data=totals(),area=$('previewBody');area.replaceChildren();const heading=el('p','CCS SOLUTIONS · Draft Preview (not saved)');heading.className='pos-subtext';area.append(heading);const choice=$('jobPick');area.append(el('p',window.ccsIsWalkin()?'Parts Sale: '+(window.ccsCounterSelected?.()?.customer_name||'Walk-in customer'):'Job: '+$('selectedJobText').textContent));
 const warrantyChoice=$('warranty_rule_id');
 if(warrantyChoice && warrantyChoice.value) { area.append(el('p', 'Attached Warranty: ' + warrantyChoice.options[warrantyChoice.selectedIndex].text)); }
 const table=document.createElement('table'),head=document.createElement('thead'),hr=document.createElement('tr');['Service / Part','Qty','Unit','Amount'].forEach(t=>hr.append(el('th',t)));head.append(hr);table.append(head);const tb=document.createElement('tbody');items.forEach(it=>{const tr=document.createElement('tr');[it.desc+(it.serial?' · SN: '+it.serial:''),String(it.qty),money(it.price),money(lineCents(it)/100)].forEach(t=>tr.append(el('td',t)));tb.append(tr)});table.append(tb);area.append(table);area.append(el('p','Subtotal: '+money(data.subtotal)));area.append(el('p','Discount: '+money(data.discount)));if(data.tax>0)area.append(el('p','Tax: '+money(data.tax)));const total=el('h2','TOTAL: '+money(data.grand));area.append(total);area.append(el('p','Given money: '+money(data.given)+' (review before confirming)'));area.append(el('p','Payment to apply: '+money(data.applied)),el('p','Change to customer: '+money(data.change)),el('p','Outstanding after payment: '+money(data.due)));area.append(el('p','Save the draft, then confirm payment in Payment Finalization before printing.'));openLayer('previewLayer')}  
@@ -704,6 +763,7 @@ render();
   if(id&&job){box.append(element('strong',job.registration_number+' · '+job.customer_name),element('small',[job.phone,job.customer_code].filter(Boolean).join(' · ')),element('small',[job.make,job.model,job.job_number].filter(Boolean).join(' · ')),element('small',billingLabel(job)));}
  }
  function chooseJob(job){
+  if(window.ccsIsWalkin())return;
   if(!eligible(job)){ $('inlineJobMessage').textContent=text('Save the repair status as Ready or Completed before billing this job.');return;}
   const changed=confirmedJobId!==String(job.id);
   if(confirmedJobId&&changed&&$('postLines').querySelector('input')&&!confirm(text('Use the current invoice items for this different customer / vehicle / job?'))){restoreSelection();return;}
@@ -799,7 +859,7 @@ if({{ Illuminate\Support\Js::from(request()->query('panel')==='payments') }})win
 <script>
 (()=>{
  const f=document.getElementById('posForm'), job=document.getElementById('jobPick');
- f.addEventListener('ccs-show-jobs',()=>{document.getElementById('openJobPicker').focus();});
+ f.addEventListener('ccs-show-jobs',()=>{if(!window.ccsIsWalkin())document.getElementById('openJobPicker').focus();});
  document.getElementById('ccs-finalize-choose-job').addEventListener('click',()=>{document.getElementById('ccs-pos-finalize-feedback').hidden=true;f.dispatchEvent(new Event('ccs-show-jobs'));});
  job.addEventListener('change',()=>{document.getElementById('ccs-pos-finalize-feedback').hidden=true;});
 })();
@@ -809,5 +869,89 @@ if({{ Illuminate\Support\Js::from(request()->query('panel')==='payments') }})win
 
 .r23-job-dropdown{max-height:350px;overflow:auto;border:1px solid var(--t-border,#414147);padding:8px;border-radius:10px;margin-top:6px;background:transparent;scrollbar-width:thin}
 .r23-job-dropdown[hidden]{display:none!important}.r23-results-title{font-size:.76rem;margin:4px 6px 8px;opacity:.78;font-weight:700}.r23-job-row{display:grid;gap:4px;margin:0 0 7px;min-width:0}.r23-job-row>a{font-size:.78rem;padding:0 8px 4px}.r23-job-option{width:100%;min-width:0;display:grid!important;gap:6px;padding:11px 12px!important;text-align:left;white-space:normal;line-height:1.35;color:inherit!important;background:transparent!important;border:1px solid var(--t-border,#414147)!important;border-radius:9px;box-shadow:none!important;cursor:pointer}.r23-job-option:not(:disabled):hover,.r23-job-option:focus-visible{border-color:#f97316!important;outline:2px solid #f97316;outline-offset:-2px;background:rgba(249,115,22,.06)!important}.r23-job-option:disabled{opacity:.72;cursor:not-allowed}.r23-job-heading,.r23-job-bottom{display:flex;align-items:center;justify-content:space-between;gap:6px 14px;flex-wrap:wrap}.r23-job-heading strong{font-size:1rem;font-weight:800;color:#f97316}.r23-job-heading>span{font-weight:650}.r23-job-meta,.r23-job-bottom{font-size:.77rem;font-weight:500;overflow-wrap:anywhere}.r23-job-meta{opacity:.85}.r23-billing-status{font-size:.72rem;padding:3px 7px;border:1px solid currentColor;border-radius:5px;color:#b88722}.r23-billing-status.ready{color:#16835a}.r23-job-option:disabled .r23-billing-status{color:inherit}.r23-job-bottom span:first-child{opacity:.85}.r23-job-dropdown #inlineJobMessage{font-size:.8rem;margin:7px 4px}.r23-job-dropdown #inlineJobMessage:empty{display:none}
+</style>
+<style id="ccs-walkin-r1-style">
+#ccsPos .ccs-sale-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 14px}
+#ccsPos .ccs-sale-modes label{display:flex!important;align-items:center;justify-content:center;gap:9px;margin:0;min-height:44px;padding:10px;border:1px solid var(--t-border,var(--line,#414147));border-radius:10px;cursor:pointer;text-align:center;line-height:1.35;font-weight:700;background:var(--t-alt,var(--panel,#18181b));color:inherit}
+#ccsPos .ccs-sale-modes label:has(input:checked){background:var(--v2-accent,#f97316)!important;color:#fff!important;border-color:var(--v2-accent,#f97316)}
+#ccsPos .ccs-sale-modes input{width:16px!important;min-width:16px!important;height:16px!important;min-height:0!important;padding:0!important;margin:0!important;accent-color:#2563eb}
+#ccsPos :is(#ccsWalkinInfo,#r3Registered,#v71SelectedCustomer,.r3-ready-jobs,#ccsWalkinPhoneRow,#ccsWalkinCreditHint)[hidden]{display:none!important}
+#ccsPos #modalCustName:not([readonly]){color:inherit;background:var(--t-alt,var(--panel,#18181b));border:1px solid var(--v2-accent,#f97316)}
+#ccsPos #ccsWalkinInfo{padding:9px 12px;border-radius:9px;border:1px solid var(--t-border,var(--line,#414147));margin:0 0 10px}
+@media(max-width:420px){#ccsPos .ccs-sale-modes{gap:6px}#ccsPos .ccs-sale-modes label{font-size:.85rem;padding:9px 5px;gap:5px}}
+</style>
+<script id="ccs-walkin-r1-mode">
+(()=>{
+ const $=id=>document.getElementById(id), form=$('posForm');
+ const radios=[...form.querySelectorAll('[name="ccs_pos_sale_mode"]')];
+ let previous='registered';
+ window.ccsClearWalkinDetails=()=>{
+  for(const id of ['ccsWalkinName','ccsWalkinPhone','finalNic','finalAddress','finalEmail','modalCustName','modalWalkinPhone','modalNic','modalAddress','modalEmail'])if($(id))$(id).value='';
+  $('ccsWalkinConfirmed').value='0';isCreditConfirming=false;
+ };
+ function paint(){
+  const walkin=window.ccsIsWalkin();
+  $('r3Registered').hidden=walkin;
+  $('ccsWalkinInfo').hidden=!walkin;
+  form.querySelector('.r3-ready-jobs').hidden=walkin;
+  if(walkin)$('v71SelectedCustomer').hidden=true;
+  $('ccs-pos-finalize-feedback').hidden=true;
+ }
+ for(const radio of radios)radio.addEventListener('change',()=>{
+  const next=radios.find(r=>r.checked)?.value||'registered';
+  if(next===previous)return;
+  if(posSaving||($('postLines').querySelector('input')&&!confirm('Change sale type and keep the current cart items?'))){radios.forEach(r=>r.checked=r.value===previous);return;}
+  previous=next;
+  form.dispatchEvent(new Event('ccs-reset-job'));
+  window.ccsClearWalkinDetails();
+  $('isCreditSaleCheckbox').checked=false;
+  closeLayer('creditConfirmModal');
+  $('ccs-pos-submit-status').hidden=true;
+  paint();
+ });
+ for(const event of ['ccs-sale-cleared','ccs-pos-reset-paid-cart'])form.addEventListener(event,()=>{window.ccsClearWalkinDetails();$('isCreditSaleCheckbox').checked=false;paint();});
+ paint();
+})();
+</script>
+<style id="ccs-counter-r2-style">
+#ccsPos #ccsCounterResults[hidden],#ccsPos #ccsCounterChosen[hidden],#ccsPos #ccsCounterRemove[hidden]{display:none!important}
+#ccsPos .ccs-counter-options{display:grid;gap:8px;margin-top:12px}
+#ccsPos #ccsCounterResults{display:grid;gap:5px;max-height:240px;overflow:auto}
+#ccsPos #ccsCounterResults button{display:grid!important;gap:4px;width:100%;text-align:left;white-space:normal;padding:10px;border:1px solid var(--t-border,#555);border-radius:8px;background:var(--t-alt,#18181b);color:inherit}
+#ccsPos #ccsCounterChosen{border:1px solid #27966c;border-radius:8px;padding:10px;overflow-wrap:anywhere}
+</style>
+<script id="ccs-counter-r2-ui">
+(()=>{
+ const $=id=>document.getElementById(id), form=$('posForm'), search=$('ccsCounterSearch'), results=$('ccsCounterResults'), chosen=$('ccsCounterChosen'), remove=$('ccsCounterRemove'), status=$('ccsCounterStatus'), field=$('ccsCounterCustomerId');
+ const endpoint={{ Illuminate\Support\Js::from(route('ccs.pos.jobs.search')) }};
+ let selected=null,timer,version=0,controller,previous=window.ccsIsWalkin();
+ window.ccsCounterSelected=()=>selected&&String(selected.id)===field.value?selected:null;
+ window.ccsCounterNeedsSelection=()=>window.ccsIsWalkin()&&search.value.trim()!==''&&!window.ccsCounterSelected();
+ function stop(){++version;clearTimeout(timer);controller?.abort();results.replaceChildren();results.hidden=true;}
+ function clear(resetText=true){stop();selected=null;field.value='';if(resetText)search.value='';chosen.hidden=true;remove.hidden=true;status.textContent='';window.ccsClearWalkinDetails?.();}
+ function choose(c){if(posSaving||!window.ccsIsWalkin())return;clear();selected=c;field.value=String(c.id);search.value=[c.customer_name,c.customer_code,c.phone].filter(Boolean).join(' · ');chosen.textContent='Selected registered customer: '+search.value;chosen.hidden=false;remove.hidden=false;status.textContent='No Job Card or vehicle required for eligible parts.';}
+ async function lookup(q){
+  if(!window.ccsIsWalkin()||q.length<2)return;
+  const v=++version;controller?.abort();controller=new AbortController();status.textContent='Searching customers…';
+  try{
+   const url=new URL(endpoint,location.href);url.searchParams.set('counter','1');url.searchParams.set('q',q);
+   const response=await fetch(url,{credentials:'same-origin',headers:{Accept:'application/json'},signal:controller.signal});
+   if(!response.ok||!(response.headers.get('content-type')||'').includes('application/json'))throw Error('Customer search unavailable.');
+   const data=await response.json();if(v!==version||!window.ccsIsWalkin())return;
+   results.replaceChildren();for(const c of data.customers||[]){const b=document.createElement('button');b.type='button';const title=document.createElement('strong');title.textContent=c.customer_name;const sub=document.createElement('small');sub.textContent=[c.customer_code,c.phone].filter(Boolean).join(' · ');b.append(title,sub);b.addEventListener('click',()=>choose(c));results.append(b);}
+   results.hidden=!results.childElementCount;status.textContent=results.hidden?'No registered customers found. Clear the search to continue without registration.':'Select the correct customer.';
+  }catch(e){if(e.name!=='AbortError'&&v===version){results.hidden=true;status.textContent='Could not search customers. Try again.';}}
+ }
+ search.addEventListener('input',()=>{if(posSaving)return;clear(false);const q=search.value.trim();if(q.length<2){status.textContent=q?'Enter at least two characters.':'';return;}timer=setTimeout(()=>lookup(q),180);});
+ search.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!selected){clearTimeout(timer);lookup(search.value.trim());}}if(e.key==='Escape')stop();});
+ remove.addEventListener('click',()=>{if(!posSaving){clear();search.focus();}});
+ for(const radio of form.querySelectorAll('[name="ccs_pos_sale_mode"]'))radio.addEventListener('change',()=>{const next=window.ccsIsWalkin();if(next!==previous){clear();previous=next;}});
+ for(const event of ['ccs-sale-cleared','ccs-pos-reset-paid-cart'])form.addEventListener(event,()=>clear());
+})();
+</script>
+
+<style id="ccs-counter-r3-style">
+#ccsPos #ccsGuestSkip[hidden]{display:none!important}
+#ccsPos #creditConfirmModal .pos-dialog{max-height:90dvh;overflow-y:auto}
 </style>
 @endsection

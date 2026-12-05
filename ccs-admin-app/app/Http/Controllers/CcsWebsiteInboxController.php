@@ -8,7 +8,7 @@ use Illuminate\Validation\ValidationException;
 class CcsWebsiteInboxController extends Controller {
  // R47 settings navigation context
  public const STATES=['new','reviewing','confirmed','in_progress','resolved','cancelled','converted'];
- private function access(Request $r): void {abort_unless(in_array(app(CcsAdministration::class)->role($r->user('web')),['owner','manager','cashier','legacy'],true),403);abort_unless(Schema::hasTable('ccs_website_requests'),503,'Run the website migration first.');}
+ private function access(Request $r): void {abort_unless(app(CcsAdministration::class)->can($r->user('web'),'ccs.website.index'),403);abort_unless(Schema::hasTable('ccs_website_requests'),503,'Run the website migration first.');}
  private function reviewHistory(int $requestId)
  {
   return DB::table('audit_logs as audit')

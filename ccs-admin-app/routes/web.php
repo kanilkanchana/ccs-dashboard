@@ -5,9 +5,9 @@ use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(\App\Http\Middleware\CcsDatabaseLock::class)->group(function () {
-Route::get('/', function () {
-    return view('welcome');
-});
+// CCS_ADMIN_ROOT_LOGIN_R1: use the existing admin login controller at the domain root.
+Route::get('/', [\App\Http\Controllers\CcsAdminController::class, 'loginForm'])
+    ->middleware(\App\Http\Middleware\CcsLanguage::class)->name('ccs.login');
 
 Route::get('/dashboard', function () {
     return redirect()->route('ccs.dashboard');
@@ -46,6 +46,9 @@ foreach(\Illuminate\Support\Facades\Route::getRoutes() as $route){if(in_array($r
 require __DIR__.'/ccs_human_rules.php';
 require __DIR__.'/ccs_ycloud.php';
 require __DIR__.'/ccs_r64_smart_sync.php';
+// CCS_SEASONAL_R2 BEGIN
+require __DIR__.'/ccs_seasonal_r2.php';
+// CCS_SEASONAL_R2 END
 \App\Services\CcsUiRoutes::register(app('router'));
 
 require __DIR__.'/ccs_gmail.php';

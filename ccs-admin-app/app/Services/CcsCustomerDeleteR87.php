@@ -72,6 +72,9 @@ final class CcsCustomerDeleteR87 {
         foreach($rows['invoices']??[] as $invoice){
             if(!in_array($invoice['status'],['paid','void'],true))$archiveBlockers['finance']='Unsettled invoice or draft exists. Finalize, settle or cancel it through the normal billing workflow before archiving this customer.';
         }
+        // CCS_COUNTER_REGISTERED_R2_ARCHIVE: outstanding counter invoices also prevent customer archiving.
+        $linkedCounterInvoices=CcsWalkInSale::registeredCounterQuery($customerId)->orderBy('i.id')->get(['i.id','i.status','i.total_lkr','i.updated_at'])->all();
+        foreach($linkedCounterInvoices as $counterInvoice)if(!in_array($counterInvoice->status,['paid','void'],true))$archiveBlockers['counter-finance']='Unsettled registered counter-sale invoice or draft exists. Settle or cancel it before archiving.';
         if(!empty($customer->deleted_at))$archiveBlockers['archived']='This customer is already archived.';
         foreach($rows['invoice_items']??[] as $line)if(!empty($line['stock_managed'])||!empty($line['stock_unit_id']))$blockers['stock']='Stock-managed invoice items will be retained unchanged.';
         // A multi-owner or inconsistent record may not be deleted from this customer alone.
@@ -89,6 +92,7 @@ final class CcsCustomerDeleteR87 {
             if(!$ready){$blockers['cycle']='Linked tables contain a dependency cycle. Manual schema review is required.';break;}
             foreach($ready as $table)$order[]=$table;$pending=array_values(array_diff($pending,$ready));
         }
+        hash_update($digest,serialize($linkedCounterInvoices));
         // Include dependency schema in the fingerprint and refuse stale previews.
         hash_update($digest,serialize(DB::select("SELECT type,name,tbl_name,sql FROM sqlite_master ORDER BY type,name")));
         ksort($blockers);
@@ -115,6 +119,8 @@ final class CcsCustomerDeleteR87 {
     }
     public function delete(array $plan): void {
         if(!empty($plan['archive_blockers']))$this->fail('Resolve archive blockers before continuing.');
+        app(CcsHumanRules::class)->lock();
+        if(CcsWalkInSale::registeredCounterQuery((int)$plan['customer_id'])->whereNotIn('i.status',['paid','void'])->exists())$this->fail('Settle registered counter-sale invoices before archiving.');
         $this->verified();
         if(!Schema::hasColumn('customers','deleted_at'))$this->fail('Customer archive field is unavailable.');
         $before=(int)DB::selectOne('SELECT total_changes() AS n')->n;

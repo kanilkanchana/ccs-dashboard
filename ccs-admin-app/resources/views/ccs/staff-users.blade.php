@@ -61,7 +61,7 @@ body.ccs-v2-live #ccsPageContent .r19-staff dialog.r25-staff-dialog .modalfoot{
 </style>
 @php
 $labels=['cashier'=>'Cashiers','technician'=>'Technicians','manager'=>'Managers & Owners'];
-$descriptions=['cashier'=>'Job cards, POS, credit & sales, customers, vehicles, stock, warranty and website requests.','technician'=>'Workshop personnel only. No email, password or dashboard access is required.','manager'=>'Manager login accounts, plus existing protected owner accounts. Managers cannot manage credentials or API settings.'];
+$descriptions=['cashier'=>'Job cards, POS, credit & sales, customers, vehicles, stock and warranty.','technician'=>'Workshop personnel only. No email, password or dashboard access is required.','manager'=>'Manager login accounts, plus existing protected owner accounts. Managers cannot manage credentials or API settings.'];
 $admin=app(\App\Services\CcsAdministration::class);
 @endphp
 <div class="r19-staff"><div class="heading"><div><div class="eyebrow">WORKSHOP</div><h1>Staff management</h1><p>Manage personnel, sign-in accounts, status and staff activity.</p></div></div>
@@ -97,7 +97,7 @@ $ownerRole=$role==='owner';
 <label>Full name<input name="name" maxlength="150" required value="{{ $retry?old('name'):($member->name??'') }}"></label>
 @if($role!=='technician')<label>Login email<input name="email" type="email" maxlength="255" required @if($ownerRole) readonly @endif value="{{ $retry?old('email'):($member->email??'') }}"></label>@endif
 <label>Status<select name="active"><option value="1" @selected($retry?(string)old('active')==='1':(!$editing||$member->ccs_active))>Active</option><option value="0" @selected($retry?(string)old('active')==='0':($editing&&!$member->ccs_active))>Inactive</option></select></label>
-@if($role==='technician')<p class="muted">Active technicians appear in job-card assignment choices. No dashboard account is issued.</p>@elseif($ownerRole)<p class="muted">Owner email and role are protected. Change your password in Settings → Security.</p>@else<label>{{ $editing?'New password (optional)':'Password' }}<input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" @required(!$editing)></label><label>Confirm password<input name="password_confirmation" type="password" minlength="12" maxlength="128" autocomplete="new-password" @required(!$editing)></label>@endif
+@if($role==='technician')<p class="muted">Active technicians appear in job-card assignment choices. No dashboard account is issued.</p>@elseif($ownerRole)<p class="muted">Owner role is protected. Change your own name, email or password in Settings → Security → Owner Account.</p>@else<label>{{ $editing?'New password (optional)':'Password' }}<input name="password" type="password" minlength="6" maxlength="128" autocomplete="new-password" @required(!$editing)></label><label>Confirm password<input name="password_confirmation" type="password" minlength="6" maxlength="128" autocomplete="new-password" @required(!$editing)></label>@endif
 @if($retry&&$errors->any())<p class="notice danger">{{ $errors->first() }}</p>@endif
 </div><div class="modalfoot"><button type="button" class="btn" data-r19-close>Cancel</button><button type="submit" class="btn primary">Save {{ $role==='technician'?'personnel':'account' }}</button></div></form></dialog>
 @if($editing&&(int)$member->id!==(int)auth()->id())

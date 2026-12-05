@@ -81,14 +81,24 @@ html.light #ccsPageContent .r10-warranty .r35-list,html[data-ccs-theme=light] #c
 <div class="r34-loaded"><strong>Loaded job:</strong> {{ $job->job_number }} · {{ $job->customer_name }} · {{ $job->registration_number }} · {{ trim($job->make.' '.$job->model) }} · {{ $job->service_type }}</div>
 <div class="r34-warranty-grid">
 @foreach(\App\Services\CcsWarrantyType::LABELS as $kind=>$label)
+<?php $r36EligiblePackages = $packages->filter(static fn($p) => trim((string) $p->terms) !== '' && ($kind === 'service' || (int) $p->free_service_count === 0)); ?>
 <section class="r10-card r10-panel" id="r10-{{ $kind }}"><h2>{{ $label }} <span class="r34-count">{{ count($targets[$kind]) }} records</span></h2><p class="r10-muted">{{ ['service'=>'Manually select the workshop service or finalized service line.','item'=>'Choose months for each finalized invoice item.','serial'=>'Choose months independently for every saved battery module or billed serial number.'][ $kind ] }}</p>
 @if(empty($targets[$kind]))<p>No eligible saved {{ $kind==='serial'?'serials or module readings':($kind==='item'?'invoice items':'services') }} for this job.</p>@if($kind==='serial'&&!str_starts_with($job->job_number,'CCS-POS-'))<a class="btn secondary" href="{{ route('ccs.jobs.battery',$job->id) }}">Add module readings</a>@endif
 @else
-<form method="POST" action="{{ route('ccs.warranties.typed.store') }}" data-ccs-native-submit>
+<form method="POST" action="{{ route('ccs.warranties.typed.store') }}" data-ccs-native-submit data-ccs-r36-issue data-r36-default-mileage="{{ $job->mileage_at_service_km ?? '' }}">
 @csrf<input type="hidden" name="job_id" value="{{ $job->id }}"><input type="hidden" name="warranty_type" value="{{ $kind }}">
-<div class="r10-grid"><div><label for="r10-package-{{ $kind }}">Approved package / terms</label><select id="r10-package-{{ $kind }}" name="warranty_rule_id" required><option value="">Choose approved package</option>@foreach($packages as $package)@if($kind==='service'||(int)$package->free_service_count===0)<option value="{{ $package->id }}" @selected(old('warranty_type')===$kind&&(int)old('warranty_rule_id')===(int)$package->id)>{{ $package->name }} · {{ $package->duration_months?:'Manual' }} months{{ $package->distance_km?' / '.$package->distance_km.' km':'' }}</option>@endif @endforeach</select></div><div><label>Starts on</label><input type="date" name="starts_on" required value="{{ old('warranty_type')===$kind?old('starts_on',now('Asia/Colombo')->toDateString()):now('Asia/Colombo')->toDateString() }}"></div><div><label>Starting mileage (km)</label><input type="number" name="starting_mileage_km" min="0" max="2000000" value="{{ old('warranty_type')===$kind?old('starting_mileage_km',$job->mileage_at_service_km):$job->mileage_at_service_km }}"></div></div>
+@if($r36EligiblePackages->isEmpty())
+<div class="r36-warranty-note" role="status"><strong>No eligible approved package for {{ $label }}.</strong><p>Create and approve an active time-based warranty package with written terms.@if($kind!=='service') For item and serial warranties, the package must have zero included free services.@endif</p><a class="btn secondary" href="{{ route('ccs.warranties',['customer_id'=>$customerId,'job_id'=>$job->id,'packages'=>1]) }}">Manage warranty packages</a></div>
+@endif
+<div class="r10-grid"><div><label for="r10-package-{{ $kind }}">Approved package / terms</label><select id="r10-package-{{ $kind }}" name="warranty_rule_id" required><option value="">Choose approved package</option>@foreach($r36EligiblePackages as $package)<option value="{{ $package->id }}" data-r36-distance="{{ (int)$package->distance_km }}" @selected(old('warranty_type')===$kind&&(int)old('warranty_rule_id')===(int)$package->id)>{{ $package->name }} · {{ $package->duration_months?:'Manual' }} months{{ $package->distance_km?' / '.$package->distance_km.' km':'' }}</option>@endforeach</select></div><div><label>Starts on</label><input type="date" name="starts_on" required value="{{ old('warranty_type')===$kind?old('starts_on',now('Asia/Colombo')->toDateString()):now('Asia/Colombo')->toDateString() }}"></div><div><label>Starting mileage (km)</label><input type="number" name="starting_mileage_km" min="0" max="2000000" value="{{ old('warranty_type')===$kind?old('starting_mileage_km',$job->mileage_at_service_km):$job->mileage_at_service_km }}"></div></div>
 <div class="r34-target-table"><div class="r34-target-head"><span>Record / details</span><span>Duration</span></div><div class="r10-list r10-rows">@foreach($targets[$kind] as $key=>$target)<div class="r10-target"><div><strong>{{ $target['label'] }}</strong>@if($kind==='item'&&isset($target['quantity']))<div class="r10-muted">Quantity: {{ $target['quantity'] }}</div>@endif</div><div><label for="r10-m-{{ $kind }}-{{ $loop->index }}">Warranty months</label><select id="r10-m-{{ $kind }}-{{ $loop->index }}" name="months[{{ $key }}]"><option value="0">Not selected</option>@for($m=1;$m<=120;$m++)<option value="{{ $m }}" @selected(old('warranty_type')===$kind&&(int)(((array)old('months',[]))[$key]??0)===$m)>{{ $m }} {{ $m===1?'month':'months' }}</option>@endfor</select></div></div>@endforeach</div></div>
-<label class="r10-confirm"><input type="checkbox" name="confirmation" value="1" required><span>I confirm the chosen durations and package terms for these records. Selected rows become approved customer-visible warranties.</span></label><div class="r10-action"><button type="submit" @disabled($packages->isEmpty())>Issue {{ $label }}</button></div></form>
+<label class="r10-confirm"><input type="checkbox" name="confirmation" value="1" required><span>I confirm the chosen durations and package terms for these records. Selected rows become approved customer-visible warranties.</span></label>
+<div id="r36-issue-errors-{{ $kind }}" class="r36-warranty-note r36-server-error" role="alert" @if(old('warranty_type')!==$kind || (int)old('job_id')!==(int)$job->id || !$errors->any()) hidden @endif>
+@if(old('warranty_type')===$kind && (int)old('job_id')===(int)$job->id && $errors->any())<strong>Warranty not issued. Review the following:</strong><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul><p>Review your selected package and durations, then confirm again.</p>@endif
+</div>
+<div class="r36-warranty-note r36-client-error" data-r36-feedback role="alert" hidden></div>
+<p class="r36-warranty-progress" data-r36-progress role="status" hidden></p>
+<div class="r10-action"><button type="submit" @disabled($r36EligiblePackages->isEmpty())>Issue {{ $label }}</button></div></form>
 @endif</section>
 @endforeach
 </div>
@@ -186,4 +196,73 @@ $r34Status=($snapshot['revoked']??false)?'Revoked':(($snapshot['provisional']??t
  refreshGuard();
 })();
 </script>
+<style id="ccs-r36-warranty-issue-style">
+.r10-warranty .r36-warranty-note{border:1px solid #c45248;border-radius:9px;padding:12px;margin:12px 0;color:var(--ink,inherit);background:color-mix(in srgb,#c45248 9%,transparent);font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.r10-warranty .r36-warranty-note strong{display:block;margin-bottom:4px}
+.r10-warranty .r36-warranty-note p,.r10-warranty .r36-warranty-note ul{margin:5px 0 8px}
+.r10-warranty .r36-warranty-note ul{padding-inline-start:20px}
+.r10-warranty .r36-warranty-note[hidden],.r10-warranty .r36-warranty-progress[hidden]{display:none!important}
+.r10-warranty .r36-warranty-progress{font-size:14px;margin:8px 0}
+.r10-warranty [data-ccs-r36-issue] button[type=submit]:disabled{opacity:.55;cursor:not-allowed}
+</style>
+@verbatim
+<script id="ccs-r36-warranty-issue-feedback">
+(()=>{
+  'use strict';
+  const root=document.querySelector('.r10-warranty.r11-warranty');
+  if(!root)return;
+  for(const form of root.querySelectorAll('[data-ccs-r36-issue]')){
+    if(form.dataset.r36Ready==='1')continue;
+    form.dataset.r36Ready='1';
+    const button=form.querySelector('button[type=submit]');
+    const feedback=form.querySelector('[data-r36-feedback]');
+    const progress=form.querySelector('[data-r36-progress]');
+    const pkg=form.elements.namedItem('warranty_rule_id');
+    const date=form.elements.namedItem('starts_on');
+    const mileage=form.elements.namedItem('starting_mileage_km');
+    const confirm=form.elements.namedItem('confirmation');
+    const months=[...form.querySelectorAll('select[name^="months["]')];
+    if(!button||!feedback||!progress||!pkg||!date||!mileage||!confirm)continue;
+    let submitting=false,attempted=false;
+    function issues(){
+      const errors=[];
+      if(!pkg.value)errors.push([pkg,'Choose an approved warranty package / terms.']);
+      if(!date.value||!date.validity.valid)errors.push([date,'Choose a valid warranty start date.']);
+      if(!mileage.validity.valid)errors.push([mileage,'Starting mileage must be a whole number from 0 to 2,000,000 km.']);
+      else if(Number(pkg.selectedOptions[0]?.dataset.r36Distance)>0&&mileage.value===''&&(form.dataset.r36DefaultMileage||'')==='')errors.push([mileage,'Enter starting mileage for the selected distance-limited package.']);
+      if(!months.some(m=>Number(m.value)>0&&Number(m.value)<=120))errors.push([months[0]||pkg,'Select warranty months for at least one record.']);
+      if(!confirm.checked)errors.push([confirm,'Tick the confirmation checkbox to approve these warranty terms and durations.']);
+      return errors;
+    }
+    function render(errors){
+      feedback.replaceChildren();feedback.hidden=errors.length===0;
+      if(!errors.length)return;
+      const title=document.createElement('strong');title.textContent='Warranty not issued. Complete these fields:';
+      const list=document.createElement('ul');
+      for(const [,message] of errors){const li=document.createElement('li');li.textContent=message;list.append(li);}
+      feedback.append(title,list);
+    }
+    function validate(event,focus){
+      attempted=true;const errors=issues();render(errors);
+      if(!errors.length)return true;
+      event.preventDefault();
+      if(focus)errors[0][0]?.focus();
+      return false;
+    }
+    // Keep native required controls, CSRF, existing customer/job picker guard and
+    // server-side approval/overlap checks. Never issue or confirm automatically.
+    button.addEventListener('click',e=>{if(submitting){e.preventDefault();return;}validate(e,true);});
+    form.addEventListener('invalid',()=>{attempted=true;render(issues());},true);
+    for(const name of ['input','change'])form.addEventListener(name,()=>{if(attempted&&!submitting)render(issues());});
+    form.addEventListener('submit',e=>{
+      if(submitting){e.preventDefault();return;}
+      if(e.defaultPrevented){progress.textContent='Finish selecting the customer and job before issuing.';progress.hidden=false;return;}
+      if(!validate(e,true))return;
+      submitting=true;progress.textContent='Submitting warranty for server approval...';progress.hidden=false;
+    });
+    window.addEventListener('pageshow',()=>{submitting=false;progress.hidden=true;});
+  }
+})();
+</script>
+@endverbatim
 @endsection
