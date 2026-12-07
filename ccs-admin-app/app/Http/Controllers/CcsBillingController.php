@@ -66,6 +66,18 @@ class CcsBillingController extends Controller
         // the durable notification queue. The scheduled automation sends after a
         // short delay. Never call Gmail/YCloud or wait for delivery in checkout.
         $request->session()->forget('ccs_pos_payment.'.$id);
+        // CCS_AUTO_PRINT_AFTER_FINALIZE_R1
+        if (!$result['duplicate']) {
+            return redirect()
+                ->route('ccs.invoices.print', $id)
+                ->with('ccs_auto_print_invoice_id', $id)
+                ->with('success', 'Invoice finalized successfully.')
+                ->with(
+                    'payment_change_lkr',
+                    $result['change_cents']/100
+                );
+        }
+
         return redirect()->route('ccs.invoices.show',$id)->with('success',$result['duplicate']?'Payment already recorded.':'Invoice finalized. Payments and remaining balance are shown below. Enabled notifications will be processed separately.')->with('payment_change_lkr',$result['change_cents']/100);
     }
     public function completeSerials(Request $request,int $id){

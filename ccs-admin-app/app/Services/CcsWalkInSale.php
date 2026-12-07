@@ -116,7 +116,7 @@ class CcsWalkInSale
     {
         if(trim($name)==='' || preg_match('/^.{1,150}$/us',$name)!==1)self::fail('walkin_customer_name','Enter the walk-in customer name.');
         if(!preg_match('/^\+[1-9][0-9]{7,14}$/D',$phone))self::fail('walkin_customer_phone','Enter a valid phone / WhatsApp number.');
-        if(!preg_match('/^(?:[0-9]{12}|[0-9]{9}[VX])$/D',(string)$nic))self::fail('credit_nic','Enter a valid NIC / ID number.');
+        if(trim((string)$nic)!=='' && !preg_match('/^(?:[0-9]{12}|[0-9]{9}[VX])$/D',(string)$nic))self::fail('credit_nic','Enter a valid NIC / ID number or leave it empty.');
         if(!$confirmed)self::fail('walkin_credit_confirmed','Confirm the customer details before checkout.');
     }
     private function validateSale(Request $r): array

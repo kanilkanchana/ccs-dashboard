@@ -8,7 +8,7 @@
  <label><input type="radio" name="ccs_pos_sale_mode" value="registered" checked><span>{{ __('Registered / Job') }}</span></label>
  <label><input type="radio" name="ccs_pos_sale_mode" value="walkin"><span>{{ __('Walk-in Parts Sale') }}</span></label>
 </div>
-<div id="ccsWalkinInfo" hidden><!-- CCS_COUNTER_REGISTERED_R2_UI --><!-- CCS_COUNTER_CHECKOUT_R3_UI --><!-- CCS_COUNTER_AUTO_SELECT_R4 --><!-- CCS_COUNTER_IDENTITY_R5_UI --><p class="pos-hint">{{ __('Sell eligible parts without a Job Card. Registered and unregistered customers are accepted.') }}</p><div id="ccsCounterOptions" class="ccs-counter-options"><label for="ccsCounterSearch">{{ __('Search registered customer (optional)') }}</label><input id="ccsCounterSearch" type="search" autocomplete="off" maxlength="150" placeholder="{{ __('Search name, customer ID, phone or NIC') }}"><div id="ccsCounterResults" hidden></div><div id="ccsCounterChosen" hidden></div><button type="button" class="pos-small" id="ccsCounterRemove" hidden>{{ __('Remove customer selection') }}</button><p id="ccsCounterStatus" class="pos-hint" role="status"></p><small>{{ __('Leave search empty for an unregistered buyer. Name, phone / WhatsApp and NIC are required at checkout.') }}</small></div></div>
+<div id="ccsWalkinInfo" hidden><!-- CCS_COUNTER_REGISTERED_R2_UI --><!-- CCS_COUNTER_CHECKOUT_R3_UI --><!-- CCS_COUNTER_AUTO_SELECT_R4 --><!-- CCS_COUNTER_IDENTITY_R5_UI --><p class="pos-hint">{{ __('Sell eligible parts without a Job Card. Registered and unregistered customers are accepted.') }}</p><div id="ccsCounterOptions" class="ccs-counter-options"><label for="ccsCounterSearch">{{ __('Search registered customer (optional)') }}</label><input id="ccsCounterSearch" type="search" autocomplete="off" maxlength="150" placeholder="{{ __('Search name, customer ID, phone or NIC') }}"><div id="ccsCounterResults" hidden></div><div id="ccsCounterChosen" hidden></div><button type="button" class="pos-small" id="ccsCounterRemove" hidden>{{ __('Remove customer selection') }}</button><p id="ccsCounterStatus" class="pos-hint" role="status"></p><small>{{ __('Leave search empty for an unregistered buyer. Name and phone / WhatsApp are required at checkout. NIC and address are optional.') }}</small></div></div>
 <div id="r3Registered"><div class="pos-job-row"><div><label for="openJobPicker">{{ __('Search Customer (Name, Plate Number, or Phone) *') }}</label><input id="openJobPicker" autocomplete="off" maxlength="150" aria-expanded="false" aria-controls="inlineJobResults" aria-autocomplete="list" placeholder="{{ __('Customer name, ID, NIC, phone, plate or job number') }}"><div id="inlineJobDropdown" class="r23-job-dropdown" hidden><div id="inlineJobResults"></div><p id="inlineJobMessage" role="status"></p></div><button id="restoreJobSelection" type="button" class="pos-small" hidden>{{ __('Keep previous job') }}</button><p id="selectedJobText" class="pos-hint">{{ __('No customer / vehicle selected') }}</p>
  <div class="pos-hint" style="display:flex;gap:12px;flex-wrap:wrap"><a href="{{ route('ccs.jobs',['new'=>1]) }}">{{ __('+ New Repair Job') }}</a><a href="{{ route('ccs.customers',['register'=>1]) }}">{{ __('+ Register Customer / Vehicle') }}</a></div>
  <select id="jobPick" name="repair_job_id" hidden aria-hidden="true"><option value="">{{ __('Choose a repair job') }}</option>@foreach($jobs as $job)<option value="{{ $job->id }}" @disabled(!\App\Services\CcsJobBillingGate::allowed($job->status??null)) @selected(\App\Services\CcsJobBillingGate::allowed($job->status??null) && ($preselectedJob->id ?? old('repair_job_id')) == $job->id)>{{ $job->registration_number }} · {{ $job->customer_name }} · {{ $job->phone }} · {{ $job->job_number }}</option>@endforeach</select></div></div>
@@ -383,13 +383,13 @@ function reviewPosSale(event) {
         const unknown=walkin&&!customer;
         name.readOnly=!walkin||!!customer;name.required=walkin;
         phone.required=walkin;phone.disabled=!walkin;
-        const nic=document.getElementById('modalNic');nic.required=unknown;
-        const nicLabel=nic.previousElementSibling;if(nicLabel?.tagName==='LABEL')nicLabel.textContent=unknown?'NIC / ID Number *':'NIC Number (optional)';
+        const nic=document.getElementById('modalNic');nic.required=false;
+        const nicLabel=nic.previousElementSibling;if(nicLabel?.tagName==='LABEL')nicLabel.textContent=unknown?'NIC / ID Number (optional)':'NIC Number (optional)';
         const addr=document.getElementById('modalAddress'),mail=document.getElementById('modalEmail');
         if(mail.dataset.ccsOriginalRequired===undefined)mail.dataset.ccsOriginalRequired=String(mail.required);
         addr.required=!walkin;mail.required=mail.dataset.ccsOriginalRequired==='true'&&(!walkin||creditNeeded);
         const heading=document.getElementById('creditConfirmModal').querySelector('h2');if(heading)heading.textContent=walkin?(unknown?'Customer Details / Checkout':'Confirm Credit Customer Details'):'Confirm Credit Customer Details';
-        const hint=document.getElementById('ccsWalkinCreditHint');hint.textContent=unknown?'Name, phone / WhatsApp and NIC are required for every unregistered sale. Address is optional.':'Confirm the saved customer details. NIC and address are optional.';
+        const hint=document.getElementById('ccsWalkinCreditHint');hint.textContent=unknown?'Name and phone / WhatsApp are required for every unregistered sale. NIC and address are optional.':'Confirm the saved customer details. NIC and address are optional.';
         const intro=document.getElementById('ccsCheckoutIntro');if(intro)intro.textContent=walkin?'Review customer information for this counter sale.':'Confirm the credit customer details before saving.';
         const nameLabel=name.previousElementSibling;if(nameLabel?.tagName==='LABEL')nameLabel.textContent=walkin?'Customer Name *':'Customer Name';
         const phoneLabel=phone.previousElementSibling;if(phoneLabel?.tagName==='LABEL')phoneLabel.textContent='Phone / WhatsApp Number *';
@@ -429,7 +429,7 @@ document.getElementById('confirmCreditBtn').addEventListener('click', function()
         const guest=!window.ccsCounterSelected?.();
         const id=document.getElementById('modalNic');id.value=id.value.trim().toUpperCase();
         if(!name.reportValidity()||!phone.reportValidity()||(guest&&!id.reportValidity()))return;
-        if(guest&&!/^(?:[0-9]{12}|[0-9]{9}[VX])$/.test(id.value)){alert('Enter a valid NIC / ID number.');id.focus();return;}
+        if(guest&&id.value&&!/^(?:[0-9]{12}|[0-9]{9}[VX])$/.test(id.value)){alert('Enter a valid NIC / ID number or leave it empty.');id.focus();return;}
         const digits=phone.value.replace(/[\s()-]/g,'');
         if(digits&&!/^(?:0[1-9][0-9]{8}|[1-9][0-9]{8}|94[1-9][0-9]{8}|0094[1-9][0-9]{8}|\+[1-9][0-9]{7,14})$/.test(digits)){alert('Enter a valid phone number.');phone.focus();return;}
         document.getElementById('ccsWalkinName').value=name.value;

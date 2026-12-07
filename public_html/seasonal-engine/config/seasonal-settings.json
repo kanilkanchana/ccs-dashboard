@@ -15,7 +15,7 @@
     "animationSpeed": 1,
     "signatureFrequency": "session",
     "ambient": true,
-    "visitorControl": true,
+    "visitorControl": false,
     "sound": false,
     "approvedFlagAsset": true,
     "festivals": [],

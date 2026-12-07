@@ -24,3 +24,30 @@
 @media(max-width:700px){.ccs-ai .assistant-panel{inset:auto 8px calc(8px + var(--ccs-ai-vbottom,0px)) 8px!important;width:auto!important;height:calc(var(--ccs-ai-vh,100dvh) - 16px)!important;max-height:calc(var(--ccs-ai-vh,100dvh) - 16px)!important;border-radius:16px!important}.ccs-ai .assistant-form input{font-size:16px!important}.ccs-ai .assistant-heading{height:60px!important;min-height:60px!important}.ccs-ai #ccs-ai-enquiry{inset:60px 0 0!important}}
 @media(max-height:490px){.ccs-ai .assistant-quick{max-height:38px!important}.ccs-ai .assistant-messages{padding:7px!important}.ccs-ai .assistant-form{margin-bottom:7px!important}.ccs-ai .assistant-heading{height:54px!important;min-height:54px!important}.ccs-ai #ccs-ai-enquiry{inset:54px 0 0!important}}
 .ccs-ai[data-compact="yes"] .assistant-quick{max-height:38px!important}.ccs-ai[data-compact="yes"] .assistant-messages{padding:7px!important}
+
+/* CCS WEB SCRIPT BUTTON R2 */
+.ccs-ai .ccs-ai-info summary {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: 34px !important;
+    min-height: 34px !important;
+    padding: 0 8px !important;
+    box-sizing: border-box !important;
+    white-space: nowrap !important;
+    font: 600 10px/1.2 system-ui, sans-serif !important;
+}
+
+/* CCS INFO ICON ONLY R3 */
+.ccs-ai .ccs-ai-info summary {
+    display:grid !important;
+    place-items:center !important;
+    width:34px !important;
+    min-width:34px !important;
+    height:34px !important;
+    min-height:34px !important;
+    padding:0 !important;
+    box-sizing:border-box !important;
+    font:700 16px/1 system-ui,sans-serif !important;
+}
