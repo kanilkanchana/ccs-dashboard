@@ -51,15 +51,16 @@ const start=()=>{
  banner.innerHTML='<span class="r63-icon" aria-hidden="true"><svg class="r63-offline" viewBox="0 0 24 24"><path d="M3 9a14 14 0 0 1 3-2m4-1a14 14 0 0 1 11 3M6 13a9 9 0 0 1 4-2m4 0a9 9 0 0 1 4 2M9 17a4.5 4.5 0 0 1 6 0M3 3l18 18"/><circle cx="12" cy="21" r=".7"/></svg><svg class="r63-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M12 7.5h5M12 16.5h5"/></svg><svg class="r63-checking" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9"/></svg><svg class="r63-connected" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.7 2.7L16 9"/></svg></span><span class="r63-copy"><strong class="r63-title"></strong><span class="r63-detail"></span></span><button type="button" class="r63-ack" hidden>I checked records</button>';
  document.body.appendChild(banner);
  const title=banner.querySelector('.r63-title'),detail=banner.querySelector('.r63-detail'),ack=banner.querySelector('.r63-ack');
- const text={offline:['Check your internet connection','Device is offline. Check Wi-Fi or Ethernet. Do not save until connection returns.'],unreachable:["You don't have internet",'CCS cannot be reached. Checking automatically. Do not save yet.'],server:['Dashboard server unavailable','Server response is not ready. Retrying automatically. Do not save yet.'],slow:['Slow connection','Dashboard is responding slowly. Checking again; please wait before saving.'],checking:['Connecting…','Rechecking the CCS server. Please wait before saving.'],connected:['Connected','Connection restored. You can continue working.'],review:['Save status not confirmed','An interrupted request may already have saved. Check the records before trying again.']};
- // CCS_FAST_CONNECTIVITY_R2: separate slow response, sustained upstream failure and browser offline.
+ const text={offline:['Check your internet connection','Device is offline. Check Wi-Fi or Ethernet. Do not save until connection returns.'],unreachable:["You don't have internet",'CCS cannot be reached. Checking automatically. Do not save yet.'],server:['Dashboard server unavailable','Server response is not ready. Retrying automatically. Do not save yet.'],slow:['Slow connection','Internet connection is slow. You can continue working. Pages and saves may take longer.'],checking:['Connecting…','Rechecking the CCS server. Please wait before saving.'],connected:['Connected','Connection restored. You can continue working.'],review:['Save status not confirmed','An interrupted request may already have saved. Check the records before trying again.']};
+ // CCS_FAST_CONNECTIVITY_R3: slow is advisory; a confirmed outage or uncertain save blocks new writes.
  // One same-origin probe at a time. No probing while the page is hidden.
- const POLL_MS=1000,RETRY_MS=750,PROBE_TIMEOUT_MS=3000,SLOW_NOTICE_MS=650,LOSS_NOTICE_MS=3000;
+ const POLL_MS=1000,RETRY_MS=750,PROBE_TIMEOUT_MS=8000,SLOW_NOTICE_MS=650,LOSS_NOTICE_MS=3000;
  let state='initial',sequence=0,active=null,next=0,hide=0,slowTimer=0,lossTimer=0,lossSince=null,failures=0,lastCheck=0,stopped=false,uncertain=false,pending=0,pauseUntil=0;
  const clear=t=>{if(t)clearTimeout(t);};
  const trouble=()=>['offline','unreachable','server','slow','checking'].includes(state);
- const writeBlocked=()=>navigator.onLine===false||trouble()||uncertain;
- function sync(){window.ccsR48NetworkUnavailable=navigator.onLine===false||trouble();}
+ const hardDown=()=>['offline','unreachable','server','checking'].includes(state);
+ const writeBlocked=()=>navigator.onLine===false||hardDown()||uncertain;
+ function sync(){window.ccsR48NetworkUnavailable=navigator.onLine===false||hardDown();}
  function place(){
   const dialogs=Array.from(document.querySelectorAll('dialog[open]')).filter(d=>d.getClientRects().length&&getComputedStyle(d).visibility!=='hidden');
   const modal=dialogs.reverse().find(d=>{try{return d.matches(':modal');}catch(_){return true;}})||null;
@@ -70,16 +71,16 @@ const start=()=>{
  function show(kind,extra=''){
   clear(hide);hide=0;
   banner.dataset.state=kind;
-  const line=extra||text[kind][1];
+  const line=extra||(kind==='slow'&&uncertain?'Connection is slow. An interrupted save may already have completed. Check records before trying again.':text[kind][1]);
   if(title.textContent!==text[kind][0])title.textContent=text[kind][0];
   if(detail.textContent!==line)detail.textContent=line;
-  ack.hidden=kind!=='review';banner.hidden=false;place();
+  ack.hidden=kind!=='review'&&!(kind==='slow'&&uncertain);banner.hidden=false;place();
  }
  function dismiss(){banner.hidden=true;banner.removeAttribute('data-state');ack.hidden=true;}
  function warning(kind){state=kind;sync();show(kind);}
  function cancel(){sequence++;clear(next);next=0;clear(slowTimer);slowTimer=0;if(active){active.abort();active=null;}}
  function schedule(ms){clear(next);next=0;if(!stopped&&!document.hidden)next=setTimeout(()=>probe(false),ms);}
- function markUnknown(){uncertain=true;rememberDrafts('interrupted');if(!trouble())show('review');}
+ function markUnknown(){uncertain=true;rememberDrafts('interrupted');if(!hardDown())show(state==='slow'?'slow':'review');}
  function clearLoss(){clear(lossTimer);lossTimer=0;lossSince=null;}
  function declareLoss(){
   if(stopped||document.hidden||lossSince===null)return;
@@ -107,7 +108,7 @@ const start=()=>{
   slowTimer=setTimeout(()=>{
    if(sequence!==id||active!==controller)return;
    if(navigator.onLine===false){offline();return;}
-   if(state==='normal'||state==='initial'||state==='checking')warning('slow');
+   if(state==='normal'||state==='initial')warning('slow');
    beginLoss(began);
   },SLOW_NOTICE_MS);
   const token=nonce();const timeout=setTimeout(()=>controller.abort(),PROBE_TIMEOUT_MS);
@@ -123,27 +124,28 @@ const start=()=>{
   active=null;clear(slowTimer);slowTimer=0;
   if(navigator.onLine===false){offline();return;}
   if(result!=='unreachable')clearLoss();
-  if(result==='ok'&&performance.now()-began>=SLOW_NOTICE_MS){failures=0;if(state!=='slow')warning('slow');schedule(RETRY_MS);return;}
+  if(result==='ok'&&performance.now()-began>=SLOW_NOTICE_MS){failures=0;warning('slow');schedule(RETRY_MS);return;}
   if(result==='ok'){
    const recovered=hadTrouble||trouble();state='normal';failures=0;sync();
    if(recovered){pauseUntil=Date.now()+20000;show('connected',uncertain?'Connection restored. Check any interrupted save before retrying.':'Connection restored. You can continue working.');hide=setTimeout(()=>{if(uncertain)show('review');else dismiss();},2500);}
    else if(uncertain)show('review');else if(banner.dataset.state!=='connected')dismiss();
    schedule(POLL_MS);
   }else{
-   failures++;if(pending>0)uncertain=true;
+   failures++;
    if(result==='server'){
+    if(pending>0)uncertain=true;
     if(state!=='server')warning('server');
     rememberDrafts('interrupted');
    }else{
     // Fast DNS/socket failures are retried, but the original 3s loss deadline is retained.
-    if(state==='normal'||state==='initial')warning('checking');
+    if(state==='normal'||state==='initial')warning('slow');
     beginLoss(began);
    }
    schedule(RETRY_MS);
   }
  }
  function wake(force=false){if(stopped||document.hidden)return;if(navigator.onLine===false){offline();return;}if(active)return;if(force===true||trouble()||state==='initial'||Date.now()-lastCheck>=POLL_MS)probe(trouble());else if(!next)schedule(Math.max(100,POLL_MS-(Date.now()-lastCheck)));}
- function blockedMessage(){if(navigator.onLine===false)offline();else if(uncertain&&!trouble())show('review');else if(trouble())show(state);return uncertain?'Save status not confirmed. Check records before retrying.':'Do not save until the connection returns. Your open form has not been submitted.';}
+ function blockedMessage(){if(navigator.onLine===false)offline();else if(uncertain&&!hardDown())show(state==='slow'?'slow':'review');else if(hardDown())show(state);return uncertain?'Save status not confirmed. Check records before retrying.':'Do not save until the connection returns. Your open form has not been submitted.';}
  // Only same-origin mutations are guarded. Read-only rule-context POSTs still use the normal app behavior.
  function mutation(input,init){
   try{const u=new URL(typeof input==='string'||input instanceof URL?String(input):input.url,location.href);const m=String(init?.method||input?.method||'GET').toUpperCase();return u.origin===location.origin&&!['GET','HEAD','OPTIONS'].includes(m)&&!/(?:\/ccs\/pos\/rules\/context|\/t\/pos\/rules\/context)\/?$/.test(u.pathname);}catch(_){return false;}
@@ -164,7 +166,7 @@ const start=()=>{
  },true);
  const nativeSubmit=HTMLFormElement.prototype.submit;
  HTMLFormElement.prototype.submit=function(){if(isWriteForm(this)&&writeBlocked()){rememberDrafts('interrupted');blockedMessage();return;}rememberDraft(this,'submission');return nativeSubmit.apply(this,arguments);};
- ack.addEventListener('click',()=>{uncertain=false;if(!trouble()){dismiss();pauseUntil=Date.now()+20000;}});
+ ack.addEventListener('click',()=>{if(hardDown()||navigator.onLine===false)return;uncertain=false;pauseUntil=Date.now()+20000;if(state==='slow')show('slow');else dismiss();});
  // Limited draft recovery: sessionStorage in the same tab, active staff session only.
  // Deliberately excludes customer identifiers/contact, serials, notes, files, prices, passwords and tokens.
  const scope=document.querySelector('meta[name="ccs-r63-draft-scope"]')?.content||'';
@@ -206,7 +208,7 @@ const start=()=>{
  window.addEventListener('pagehide',()=>{stopped=true;cancel();clearLoss();clear(hide);});
  window.addEventListener('pageshow',event=>{if(event.persisted){stopped=false;if(banner.dataset.state==='connected')dismiss();wake();}});
  if(navigator.connection&&typeof navigator.connection.addEventListener==='function')navigator.connection.addEventListener('change',()=>{if(!document.hidden)wake(true);});
- const api={pauseRefresh:()=>state==='initial'||writeBlocked()||pending>0||Date.now()<pauseUntil, state:()=>state};window.ccsR63=api;sync();offerDrafts();probe(false);
+ const api={pauseRefresh:()=>state==='initial'||trouble()||writeBlocked()||pending>0||Date.now()<pauseUntil, state:()=>state};window.ccsR63=api;sync();offerDrafts();probe(false);
 };
 // Existing topbar uses this compatibility flag; keep refresh paused until initial probe resolves.
 window.ccsR48NetworkUnavailable=true;
