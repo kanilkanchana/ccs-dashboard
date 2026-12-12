@@ -68,29 +68,30 @@ const start=()=>{
  if(!document.body||document.getElementById('ccs-r63-network'))return;
  const banner=document.createElement('div');
  banner.id='ccs-r63-network';banner.hidden=true;
- banner.setAttribute('role','status');banner.setAttribute('aria-live','polite');banner.setAttribute('aria-atomic','true');
+ banner.setAttribute('role','group');
  banner.innerHTML='<span class="r63-icon" aria-hidden="true"><svg class="r63-offline" viewBox="0 0 24 24"><path d="M3 9a14 14 0 0 1 3-2m4-1a14 14 0 0 1 11 3M6 13a9 9 0 0 1 4-2m4 0a9 9 0 0 1 4 2M9 17a4.5 4.5 0 0 1 6 0M3 3l18 18"/><circle cx="12" cy="21" r=".7"/></svg><svg class="r63-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M12 7.5h5M12 16.5h5"/></svg><svg class="r63-checking" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9"/></svg><svg class="r63-connected" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.7 2.7L16 9"/></svg></span><span class="r63-copy"><strong class="r63-title"></strong><span class="r63-detail"></span></span><span class="r4-response" hidden><strong></strong><small>Server response</small></span><button type="button" class="r63-ack" hidden>I checked records</button>';
  document.body.appendChild(banner);
  const title=banner.querySelector('.r63-title'),detail=banner.querySelector('.r63-detail'),ack=banner.querySelector('.r63-ack');
  const meter=banner.querySelector('.r4-response'),meterValue=meter.querySelector('strong'),meterLabel=meter.querySelector('small');
+ const copy=banner.querySelector('.r63-copy');copy.setAttribute('role','status');copy.setAttribute('aria-live','polite');copy.setAttribute('aria-atomic','true');
  const text={offline:['Check your internet connection','Device is offline. Check Wi-Fi or Ethernet. Do not save until connection returns.'],unreachable:["You don't have internet",'CCS cannot be reached. Checking automatically. Do not save yet.'],server:['Dashboard server unavailable','Server response is not ready. Retrying automatically. Do not save yet.'],slow:['Slow connection','Internet connection is slow. You can continue working. Pages and saves may take longer.'],checking:['Connecting…','Rechecking the CCS server. Please wait before saving.'],connected:['Connected','Connection restored. You can continue working.'],review:['Save status not confirmed','An interrupted request may already have saved. Check the records before trying again.']};
- // CCS_FAST_CONNECTIVITY_R4: slow is advisory; a confirmed outage or uncertain save blocks new writes.
+ // CCS_FAST_CONNECTIVITY_R5: quiet healthy checks; sustained latency is advisory, recovery notices are for actual outages.
  // One same-origin probe at a time. No probing while the page is hidden.
- const POLL_MS=1000,RETRY_MS=750,PROBE_TIMEOUT_MS=8000,SLOW_NOTICE_MS=650,LOSS_NOTICE_MS=3000;
+ const POLL_MS=1000,RETRY_MS=750,PROBE_TIMEOUT_MS=8000,SLOW_NOTICE_MS=2000,SLOW_RECOVERY_MS=1500,LOSS_NOTICE_MS=3000,RECOVERY_COOLDOWN_MS=30000;
  let state='initial',sequence=0,active=null,next=0,hide=0,slowTimer=0,lossTimer=0,lossSince=null,failures=0,lastCheck=0,stopped=false,uncertain=false,pending=0,pauseUntil=0;
- let lastResponse=null,lastResponseAt=-Infinity,probeBegan=null,transportFailed=false;
+ let lastResponse=null,lastResponseAt=-Infinity,probeBegan=null,transportFailed=false,outageAnnounced=false,lastRecoveryNotice=-Infinity;
  const clear=t=>{if(t)clearTimeout(t);};
- const grade=ms=>ms>=3000?'red':ms>=1500?'orange':'amber';
+ const grade=ms=>ms>=3000?'red':ms>=2500?'orange':'amber';
  const timeLabel=ms=>ms>=1000?(ms/1000).toFixed(2)+' s':Math.round(ms)+' ms';
- const recentSlow=()=>lastResponse!==null&&lastResponse>=1500&&performance.now()-lastResponseAt<15000&&!transportFailed;
+ const recentSlow=()=>lastResponse!==null&&lastResponse>=SLOW_RECOVERY_MS&&performance.now()-lastResponseAt<15000&&!transportFailed;
  function paintMeter(kind){
   const waiting=probeBegan!==null&&(kind==='slow'||kind==='unreachable'||kind==='checking');
   const elapsed=waiting?performance.now()-probeBegan:0;
   const ms=waiting?Math.max(elapsed,lastResponse??0):lastResponse;
   const visible=kind!=='offline'&&kind!=='server'&&(waiting||ms!==null);
   meter.hidden=!visible;
-  if(visible){meterValue.textContent=waiting?timeLabel(elapsed):timeLabel(ms);meterLabel.textContent=waiting?'Waiting for CCS':'Server response';}
-  if(kind==='slow'){banner.dataset.grade=grade(ms??SLOW_NOTICE_MS);title.textContent=(ms??0)>=3000?(waiting?'Very slow / waiting for CCS':'Very slow connection'):(ms??0)>=1500?'Slow connection':'Slow connection';}else delete banner.dataset.grade;
+  if(visible){const value=waiting?timeLabel(elapsed):timeLabel(ms),label=waiting?'Waiting for CCS':'Server response';if(meterValue.textContent!==value)meterValue.textContent=value;if(meterLabel.textContent!==label)meterLabel.textContent=label;}
+  if(kind==='slow'){banner.dataset.grade=grade(ms??SLOW_NOTICE_MS);const label=(ms??0)>=3000?'Very slow connection':'Slow connection';if(title.textContent!==label)title.textContent=label;}else delete banner.dataset.grade;
  }
  let meterTimer=0;
  function stopMeter(){if(meterTimer){clearInterval(meterTimer);meterTimer=0;}}
@@ -116,7 +117,7 @@ const start=()=>{
   ack.hidden=kind!=='review'&&!(kind==='slow'&&uncertain);banner.hidden=false;paintMeter(kind);place();
  }
  function dismiss(){banner.hidden=true;banner.removeAttribute('data-state');ack.hidden=true;}
- function warning(kind){state=kind;sync();show(kind);}
+ function warning(kind){if(kind==='offline'||kind==='unreachable'||kind==='server')outageAnnounced=true;state=kind;sync();show(kind);}
  function cancel(){sequence++;clear(next);next=0;clear(slowTimer);slowTimer=0;stopMeter();probeBegan=null;if(active){active.abort();active=null;}}
  function schedule(ms){clear(next);next=0;if(!stopped&&!document.hidden)next=setTimeout(()=>probe(false),ms);}
  function markUnknown(){uncertain=true;rememberDrafts('interrupted');if(!hardDown())show(state==='slow'?'slow':'review');}
@@ -142,7 +143,6 @@ const start=()=>{
   if(stopped||document.hidden)return;
   if(navigator.onLine===false){offline();return;}
   cancel();const id=sequence;lastCheck=Date.now();const controller=new AbortController();active=controller;
-  const hadTrouble=trouble();
   // A healthy page stays silent. Retrying a failed probe must not hide the red banner.
   if(state==='offline')warning('checking');
   const began=performance.now();probeBegan=began;startMeter();
@@ -167,11 +167,23 @@ const start=()=>{
   if(result!=='unreachable')clearLoss();
   if(result==='ok'){lastResponse=performance.now()-began;lastResponseAt=performance.now();transportFailed=false;}
   else {transportFailed=true;lastResponse=null;lastResponseAt=-Infinity;}
-  if(result==='ok'&&lastResponse>=SLOW_NOTICE_MS){failures=0;warning('slow');schedule(RETRY_MS);return;}
   if(result==='ok'){
-   const recovered=hadTrouble||trouble();state='normal';failures=0;sync();
-   if(recovered){pauseUntil=Date.now()+20000;show('connected',uncertain?'Connection restored. Check any interrupted save before retrying.':'Connection restored. You can continue working.');hide=setTimeout(()=>{if(uncertain)show('review');else dismiss();},2500);}
-   else if(uncertain)show('review');else if(banner.dataset.state!=='connected')dismiss();
+   const recovered=outageAnnounced;
+   outageAnnounced=false;
+   if(recovered)pauseUntil=Date.now()+20000;
+   // Hysteresis: enter Slow at 2s; clear below 1.5s. A real valid reply, even
+   // after a hard outage, re-enables normal writes unless an interrupted save is uncertain.
+   const isSlow=lastResponse>=SLOW_NOTICE_MS||(state==='slow'&&lastResponse>=SLOW_RECOVERY_MS);
+   failures=0;
+   if(isSlow){warning('slow');schedule(RETRY_MS);return;}
+   state='normal';sync();
+   if(uncertain){show('review');}
+   else if(recovered&&performance.now()-lastRecoveryNotice>=RECOVERY_COOLDOWN_MS){
+    lastRecoveryNotice=performance.now();
+    show('connected');
+    hide=setTimeout(()=>{if(uncertain)show('review');else dismiss();},2000);
+   }else if(banner.dataset.state!=='connected'){dismiss();}
+   // A merely slow probe becoming fast never generates a Connected toast.
    schedule(POLL_MS);
   }else{
    failures++;
@@ -181,7 +193,8 @@ const start=()=>{
     rememberDrafts('interrupted');
    }else{
     // Fast DNS/socket failures are retried, but the original 3s loss deadline is retained.
-    if(state==='normal'||state==='initial')warning('slow');
+    // Fast DNS/socket failures alone are not slow responses. Stay quiet until
+    // the sustained 3s loss deadline, unless an outage is already visible.
     beginLoss(began);
    }
    schedule(RETRY_MS);
