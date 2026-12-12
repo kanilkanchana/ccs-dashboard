@@ -22,9 +22,44 @@ final class CcsNotificationController extends Controller
     }
     public function count(Request $r): JsonResponse
     {
+        if($r->query('desktop')==='1')return $this->desktopAlerts($r);
         $items=$this->staffItems($r);
         $unread=count(array_filter($items,static fn($item)=>!$item['read']));
         return new JsonResponse(['count'=>$unread,'unread'=>$unread,'total'=>count($items)]);
+    }
+    /** R23 desktop alerts: read-only, session-authorized, category-scoped and no customer PII. */
+    private function desktopAlerts(Request $r): JsonResponse
+    {
+        $user=$r->user('web');$admin=app(CcsAdministration::class);
+        abort_unless($user&&$admin->can($user,'ccs.notifications.index'),403);
+        $raw=$r->query('kinds','');
+        abort_unless(is_string($raw)&&strlen($raw)<=40,422);
+        $kinds=array_values(array_unique(array_filter(explode(',',$raw))));
+        abort_if(array_diff($kinds,['stock','completed','website']),422);
+        // Background desktop polling does not extend the idle session.
+        $scope=hash_hmac('sha256','desktop-r23:'.$user->id.':'.app(\App\Services\CcsSqliteBackup::class)->epoch(),(string)config('app.key'));
+        $key=static fn(string $kind,$id)=>hash_hmac('sha256',$kind.':'.$id,$scope);
+        $groups=[];
+        if(in_array('stock',$kinds,true)&&$admin->can($user,'ccs.stock')){
+            $q=DB::table('inventory_items')->where('active',true)->whereColumn('quantity_on_hand','<=','reorder_level');
+            $groups['stock']=['total'=>(clone $q)->count(),'keys'=>$q->orderBy('id')->limit(500)->pluck('id')->map(fn($id)=>$key('stock',$id))->all()];
+        }
+        if(in_array('completed',$kinds,true)&&$admin->can($user,'ccs.jobs')){
+            // Completion is recorded as a status transition; completed_at may already have
+            // been populated at the Ready stage, so it is not a completion-event cursor.
+            $rows=DB::table('audit_logs as a')->join('repair_jobs as j','j.id','=','a.entity_id')
+                ->join('vehicles as v','v.id','=','j.vehicle_id')->join('customers as c','c.id','=','v.customer_id')
+                ->whereNull('j.deleted_at')->whereNull('v.deleted_at')->whereNull('c.deleted_at')
+                ->where('a.entity_type','repair_job')->where('a.action','repair_job_status_updated')
+                ->where('a.created_at','>=',now()->subDays(7))->orderByDesc('a.id')->limit(1000)->get(['a.id','a.metadata']);
+            $ids=$rows->filter(function($row){$m=json_decode($row->metadata??'',true);return is_array($m)&&($m['to']??null)==='completed'&&($m['from']??null)!=='completed';})->take(500)->pluck('id');
+            $groups['completed']=['total'=>$ids->count(),'keys'=>$ids->map(fn($id)=>$key('completed',$id))->values()->all()];
+        }
+        if(in_array('website',$kinds,true)&&$admin->can($user,'ccs.website.index')){
+            $q=DB::table('ccs_website_requests')->where('status','new')->whereNull('customer_id')->whereNull('repair_job_id');
+            $groups['website']=['total'=>(clone $q)->count(),'keys'=>$q->orderByDesc('id')->limit(500)->pluck('id')->map(fn($id)=>$key('website',$id))->all()];
+        }
+        return new JsonResponse(['version'=>'desktop-r23','scope'=>$scope,'groups'=>(object)$groups],200,['Cache-Control'=>'no-store, private','X-Content-Type-Options'=>'nosniff']);
     }
     public function read(Request $r)
     {
