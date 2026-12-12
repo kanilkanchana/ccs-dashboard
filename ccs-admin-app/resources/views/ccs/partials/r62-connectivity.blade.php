@@ -36,6 +36,27 @@ html[data-ccs-theme=light] #ccs-r63-network .r63-icon,html.light #ccs-r63-networ
 .ccs-r63-draft{display:flex;align-items:center;flex-wrap:wrap;gap:8px;border:1px solid #b38743;border-radius:10px;padding:10px 12px;margin:0 0 12px;color:inherit;font:500 12px/1.4 system-ui;background:color-mix(in srgb,currentColor 5%,transparent)}
 .ccs-r63-draft span{flex:1 1 220px}.ccs-r63-draft button{font:600 12px/1.2 system-ui;padding:7px 10px;border-radius:8px;min-height:32px}
 @media print{.ccs-r63-draft{display:none!important}}
+
+/* CCS_FAST_CONNECTIVITY_R4: latency and request-scoped loading indicators. */
+#ccs-r63-network[data-state=slow][data-grade=orange]{background:#302218;border-color:#a45f32;border-left-color:#fb923c;color:#ffedd5}
+#ccs-r63-network[data-state=slow][data-grade=orange] .r63-icon{color:#fb923c}
+#ccs-r63-network[data-state=slow][data-grade=red]{background:#281a1c;border-color:#a54448;border-left-color:#f15d66;color:#fff4f5}
+#ccs-r63-network[data-state=slow][data-grade=red] .r63-icon{color:#ff8289}
+html[data-ccs-theme=light] #ccs-r63-network[data-state=slow][data-grade=orange],html.light #ccs-r63-network[data-state=slow][data-grade=orange]{background:#fff1e5;color:#93430e;border-color:#efc09b;border-left-color:#e5792c}
+html[data-ccs-theme=light] #ccs-r63-network[data-state=slow][data-grade=red],html.light #ccs-r63-network[data-state=slow][data-grade=red]{background:#fff2f2;color:#8b212b;border-color:#edb8bf;border-left-color:#d94451}
+#ccs-r63-network .r4-response{flex:none;min-width:78px;max-width:130px;text-align:right;font-variant-numeric:tabular-nums;line-height:1.3;overflow-wrap:anywhere}
+#ccs-r63-network .r4-response strong{display:block;font-size:15px;font-weight:800}
+#ccs-r63-network .r4-response small{display:block;font-size:10px;opacity:.8}
+#ccs-r63-network .r4-response[hidden]{display:none!important}
+.ccs-r4-busy{--r4-ring:#fb923c}
+.ccs-r4-busy[data-r4-wait=orange]{--r4-ring:#f59e0b}
+.ccs-r4-busy[data-r4-wait=red]{--r4-ring:#f87171}
+.ccs-r4-ring{display:inline-block!important;flex:0 0 15px!important;width:15px!important;height:15px!important;box-sizing:border-box!important;border-radius:50%!important;border:2px solid color-mix(in srgb,var(--r4-ring,#fb923c) 25%,transparent)!important;border-top-color:var(--r4-ring,#fb923c)!important;border-right-color:var(--r4-ring,#fb923c)!important;animation:ccs-r4-spin .85s linear infinite!important;vertical-align:middle;pointer-events:none;margin-inline-start:7px;align-self:center}
+#ccsV2Sidebar .nav a.ccs-r4-busy .ccs-r4-ring,.sidebar .nav a.ccs-r4-busy .ccs-r4-ring{margin-inline-start:auto;margin-inline-end:2px}
+@keyframes ccs-r4-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.ccs-r4-ring{animation:none!important}}
+@media(max-width:480px){#ccs-r63-network .r4-response{min-width:58px;max-width:82px}#ccs-r63-network .r4-response strong{font-size:13px}#ccs-r63-network .r4-response small{font-size:9px}}
+@media print{.ccs-r4-ring{display:none!important}}
 </style>
 <script id="ccs-r63-connectivity-js">
 (()=>{
@@ -48,18 +69,37 @@ const start=()=>{
  const banner=document.createElement('div');
  banner.id='ccs-r63-network';banner.hidden=true;
  banner.setAttribute('role','status');banner.setAttribute('aria-live','polite');banner.setAttribute('aria-atomic','true');
- banner.innerHTML='<span class="r63-icon" aria-hidden="true"><svg class="r63-offline" viewBox="0 0 24 24"><path d="M3 9a14 14 0 0 1 3-2m4-1a14 14 0 0 1 11 3M6 13a9 9 0 0 1 4-2m4 0a9 9 0 0 1 4 2M9 17a4.5 4.5 0 0 1 6 0M3 3l18 18"/><circle cx="12" cy="21" r=".7"/></svg><svg class="r63-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M12 7.5h5M12 16.5h5"/></svg><svg class="r63-checking" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9"/></svg><svg class="r63-connected" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.7 2.7L16 9"/></svg></span><span class="r63-copy"><strong class="r63-title"></strong><span class="r63-detail"></span></span><button type="button" class="r63-ack" hidden>I checked records</button>';
+ banner.innerHTML='<span class="r63-icon" aria-hidden="true"><svg class="r63-offline" viewBox="0 0 24 24"><path d="M3 9a14 14 0 0 1 3-2m4-1a14 14 0 0 1 11 3M6 13a9 9 0 0 1 4-2m4 0a9 9 0 0 1 4 2M9 17a4.5 4.5 0 0 1 6 0M3 3l18 18"/><circle cx="12" cy="21" r=".7"/></svg><svg class="r63-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M12 7.5h5M12 16.5h5"/></svg><svg class="r63-checking" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9"/></svg><svg class="r63-connected" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.7 2.7L16 9"/></svg></span><span class="r63-copy"><strong class="r63-title"></strong><span class="r63-detail"></span></span><span class="r4-response" hidden><strong></strong><small>Server response</small></span><button type="button" class="r63-ack" hidden>I checked records</button>';
  document.body.appendChild(banner);
  const title=banner.querySelector('.r63-title'),detail=banner.querySelector('.r63-detail'),ack=banner.querySelector('.r63-ack');
- const text={offline:['Check your internet connection','Device is offline. Check Wi-Fi or Ethernet. Do not save until connection returns.'],unreachable:["You don't have internet",'CCS cannot be reached. Checking automatically. Do not save yet.'],server:['Dashboard server unavailable','Server response is not ready. Retrying automatically. Do not save yet.'],slow:['Slow connection','Dashboard is responding slowly. Checking again; please wait before saving.'],checking:['Connecting…','Rechecking the CCS server. Please wait before saving.'],connected:['Connected','Connection restored. You can continue working.'],review:['Save status not confirmed','An interrupted request may already have saved. Check the records before trying again.']};
- // CCS_FAST_CONNECTIVITY_R2: separate slow response, sustained upstream failure and browser offline.
+ const meter=banner.querySelector('.r4-response'),meterValue=meter.querySelector('strong'),meterLabel=meter.querySelector('small');
+ const text={offline:['Check your internet connection','Device is offline. Check Wi-Fi or Ethernet. Do not save until connection returns.'],unreachable:["You don't have internet",'CCS cannot be reached. Checking automatically. Do not save yet.'],server:['Dashboard server unavailable','Server response is not ready. Retrying automatically. Do not save yet.'],slow:['Slow connection','Internet connection is slow. You can continue working. Pages and saves may take longer.'],checking:['Connecting…','Rechecking the CCS server. Please wait before saving.'],connected:['Connected','Connection restored. You can continue working.'],review:['Save status not confirmed','An interrupted request may already have saved. Check the records before trying again.']};
+ // CCS_FAST_CONNECTIVITY_R4: slow is advisory; a confirmed outage or uncertain save blocks new writes.
  // One same-origin probe at a time. No probing while the page is hidden.
- const POLL_MS=1000,RETRY_MS=750,PROBE_TIMEOUT_MS=3000,SLOW_NOTICE_MS=650,LOSS_NOTICE_MS=3000;
+ const POLL_MS=1000,RETRY_MS=750,PROBE_TIMEOUT_MS=8000,SLOW_NOTICE_MS=650,LOSS_NOTICE_MS=3000;
  let state='initial',sequence=0,active=null,next=0,hide=0,slowTimer=0,lossTimer=0,lossSince=null,failures=0,lastCheck=0,stopped=false,uncertain=false,pending=0,pauseUntil=0;
+ let lastResponse=null,lastResponseAt=-Infinity,probeBegan=null,transportFailed=false;
  const clear=t=>{if(t)clearTimeout(t);};
+ const grade=ms=>ms>=3000?'red':ms>=1500?'orange':'amber';
+ const timeLabel=ms=>ms>=1000?(ms/1000).toFixed(2)+' s':Math.round(ms)+' ms';
+ const recentSlow=()=>lastResponse!==null&&lastResponse>=1500&&performance.now()-lastResponseAt<15000&&!transportFailed;
+ function paintMeter(kind){
+  const waiting=probeBegan!==null&&(kind==='slow'||kind==='unreachable'||kind==='checking');
+  const elapsed=waiting?performance.now()-probeBegan:0;
+  const ms=waiting?Math.max(elapsed,lastResponse??0):lastResponse;
+  const visible=kind!=='offline'&&kind!=='server'&&(waiting||ms!==null);
+  meter.hidden=!visible;
+  if(visible){meterValue.textContent=waiting?timeLabel(elapsed):timeLabel(ms);meterLabel.textContent=waiting?'Waiting for CCS':'Server response';}
+  if(kind==='slow'){banner.dataset.grade=grade(ms??SLOW_NOTICE_MS);title.textContent=(ms??0)>=3000?(waiting?'Very slow / waiting for CCS':'Very slow connection'):(ms??0)>=1500?'Slow connection':'Slow connection';}else delete banner.dataset.grade;
+ }
+ let meterTimer=0;
+ function stopMeter(){if(meterTimer){clearInterval(meterTimer);meterTimer=0;}}
+ function updateMeter(){if(!banner.hidden&&banner.dataset.state)paintMeter(banner.dataset.state);}
+ function startMeter(){stopMeter();meterTimer=setInterval(updateMeter,250);}
  const trouble=()=>['offline','unreachable','server','slow','checking'].includes(state);
- const writeBlocked=()=>navigator.onLine===false||trouble()||uncertain;
- function sync(){window.ccsR48NetworkUnavailable=navigator.onLine===false||trouble();}
+ const hardDown=()=>['offline','unreachable','server','checking'].includes(state);
+ const writeBlocked=()=>navigator.onLine===false||hardDown()||uncertain;
+ function sync(){window.ccsR48NetworkUnavailable=navigator.onLine===false||hardDown();}
  function place(){
   const dialogs=Array.from(document.querySelectorAll('dialog[open]')).filter(d=>d.getClientRects().length&&getComputedStyle(d).visibility!=='hidden');
   const modal=dialogs.reverse().find(d=>{try{return d.matches(':modal');}catch(_){return true;}})||null;
@@ -70,21 +110,23 @@ const start=()=>{
  function show(kind,extra=''){
   clear(hide);hide=0;
   banner.dataset.state=kind;
-  const line=extra||text[kind][1];
+  const line=extra||(kind==='slow'&&uncertain?'Connection is slow. An interrupted save may already have completed. Check records before trying again.':text[kind][1]);
   if(title.textContent!==text[kind][0])title.textContent=text[kind][0];
   if(detail.textContent!==line)detail.textContent=line;
-  ack.hidden=kind!=='review';banner.hidden=false;place();
+  ack.hidden=kind!=='review'&&!(kind==='slow'&&uncertain);banner.hidden=false;paintMeter(kind);place();
  }
  function dismiss(){banner.hidden=true;banner.removeAttribute('data-state');ack.hidden=true;}
  function warning(kind){state=kind;sync();show(kind);}
- function cancel(){sequence++;clear(next);next=0;clear(slowTimer);slowTimer=0;if(active){active.abort();active=null;}}
+ function cancel(){sequence++;clear(next);next=0;clear(slowTimer);slowTimer=0;stopMeter();probeBegan=null;if(active){active.abort();active=null;}}
  function schedule(ms){clear(next);next=0;if(!stopped&&!document.hidden)next=setTimeout(()=>probe(false),ms);}
- function markUnknown(){uncertain=true;rememberDrafts('interrupted');if(!trouble())show('review');}
+ function markUnknown(){uncertain=true;rememberDrafts('interrupted');if(!hardDown())show(state==='slow'?'slow':'review');}
  function clearLoss(){clear(lossTimer);lossTimer=0;lossSince=null;}
  function declareLoss(){
   if(stopped||document.hidden||lossSince===null)return;
   if(navigator.onLine===false){offline();return;}
-  if(pending>0)uncertain=true;
+  // A recent verified slow link can take over 3s again. Keep it usable while the probe is still pending.
+  if(active&&recentSlow()){if(state==='slow'||state==='normal')warning('slow');return;}
+  if(pending>0&&transportFailed)uncertain=true;
   if(state!=='unreachable'){rememberDrafts('interrupted');warning('unreachable');}
  }
  function beginLoss(began){
@@ -94,7 +136,7 @@ const start=()=>{
   if(remaining<=0)declareLoss();
   else lossTimer=setTimeout(()=>{lossTimer=0;declareLoss();},remaining);
  }
- function offline(){cancel();clearLoss();failures=0;if(pending>0)uncertain=true;if(state!=='offline'){rememberDrafts('interrupted');warning('offline');}schedule(RETRY_MS);}
+ function offline(){cancel();clearLoss();lastResponse=null;lastResponseAt=-Infinity;transportFailed=true;failures=0;if(pending>0)uncertain=true;if(state!=='offline'){rememberDrafts('interrupted');warning('offline');}schedule(RETRY_MS);}
  function nonce(){const bytes=new Uint8Array(16);if(window.crypto&&crypto.getRandomValues)crypto.getRandomValues(bytes);else for(let i=0;i<bytes.length;i++)bytes[i]=Math.floor(Math.random()*256);return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');}
  async function probe(reconnecting){
   if(stopped||document.hidden)return;
@@ -103,11 +145,11 @@ const start=()=>{
   const hadTrouble=trouble();
   // A healthy page stays silent. Retrying a failed probe must not hide the red banner.
   if(state==='offline')warning('checking');
-  const began=performance.now();
+  const began=performance.now();probeBegan=began;startMeter();
   slowTimer=setTimeout(()=>{
    if(sequence!==id||active!==controller)return;
    if(navigator.onLine===false){offline();return;}
-   if(state==='normal'||state==='initial'||state==='checking')warning('slow');
+   if(state==='normal'||state==='initial')warning('slow');
    beginLoss(began);
   },SLOW_NOTICE_MS);
   const token=nonce();const timeout=setTimeout(()=>controller.abort(),PROBE_TIMEOUT_MS);
@@ -120,30 +162,33 @@ const start=()=>{
    }else result='server';
   }catch(_){result='unreachable';}finally{clear(timeout);}
   if(sequence!==id||stopped)return;
-  active=null;clear(slowTimer);slowTimer=0;
+  active=null;clear(slowTimer);slowTimer=0;stopMeter();probeBegan=null;
   if(navigator.onLine===false){offline();return;}
   if(result!=='unreachable')clearLoss();
-  if(result==='ok'&&performance.now()-began>=SLOW_NOTICE_MS){failures=0;if(state!=='slow')warning('slow');schedule(RETRY_MS);return;}
+  if(result==='ok'){lastResponse=performance.now()-began;lastResponseAt=performance.now();transportFailed=false;}
+  else {transportFailed=true;lastResponse=null;lastResponseAt=-Infinity;}
+  if(result==='ok'&&lastResponse>=SLOW_NOTICE_MS){failures=0;warning('slow');schedule(RETRY_MS);return;}
   if(result==='ok'){
    const recovered=hadTrouble||trouble();state='normal';failures=0;sync();
    if(recovered){pauseUntil=Date.now()+20000;show('connected',uncertain?'Connection restored. Check any interrupted save before retrying.':'Connection restored. You can continue working.');hide=setTimeout(()=>{if(uncertain)show('review');else dismiss();},2500);}
    else if(uncertain)show('review');else if(banner.dataset.state!=='connected')dismiss();
    schedule(POLL_MS);
   }else{
-   failures++;if(pending>0)uncertain=true;
+   failures++;
    if(result==='server'){
+    if(pending>0)uncertain=true;
     if(state!=='server')warning('server');
     rememberDrafts('interrupted');
    }else{
     // Fast DNS/socket failures are retried, but the original 3s loss deadline is retained.
-    if(state==='normal'||state==='initial')warning('checking');
+    if(state==='normal'||state==='initial')warning('slow');
     beginLoss(began);
    }
    schedule(RETRY_MS);
   }
  }
  function wake(force=false){if(stopped||document.hidden)return;if(navigator.onLine===false){offline();return;}if(active)return;if(force===true||trouble()||state==='initial'||Date.now()-lastCheck>=POLL_MS)probe(trouble());else if(!next)schedule(Math.max(100,POLL_MS-(Date.now()-lastCheck)));}
- function blockedMessage(){if(navigator.onLine===false)offline();else if(uncertain&&!trouble())show('review');else if(trouble())show(state);return uncertain?'Save status not confirmed. Check records before retrying.':'Do not save until the connection returns. Your open form has not been submitted.';}
+ function blockedMessage(){if(navigator.onLine===false)offline();else if(uncertain&&!hardDown())show(state==='slow'?'slow':'review');else if(hardDown())show(state);return uncertain?'Save status not confirmed. Check records before retrying.':'Do not save until the connection returns. Your open form has not been submitted.';}
  // Only same-origin mutations are guarded. Read-only rule-context POSTs still use the normal app behavior.
  function mutation(input,init){
   try{const u=new URL(typeof input==='string'||input instanceof URL?String(input):input.url,location.href);const m=String(init?.method||input?.method||'GET').toUpperCase();return u.origin===location.origin&&!['GET','HEAD','OPTIONS'].includes(m)&&!/(?:\/ccs\/pos\/rules\/context|\/t\/pos\/rules\/context)\/?$/.test(u.pathname);}catch(_){return false;}
@@ -164,7 +209,7 @@ const start=()=>{
  },true);
  const nativeSubmit=HTMLFormElement.prototype.submit;
  HTMLFormElement.prototype.submit=function(){if(isWriteForm(this)&&writeBlocked()){rememberDrafts('interrupted');blockedMessage();return;}rememberDraft(this,'submission');return nativeSubmit.apply(this,arguments);};
- ack.addEventListener('click',()=>{uncertain=false;if(!trouble()){dismiss();pauseUntil=Date.now()+20000;}});
+ ack.addEventListener('click',()=>{if(hardDown()||navigator.onLine===false)return;uncertain=false;pauseUntil=Date.now()+20000;if(state==='slow')show('slow');else dismiss();});
  // Limited draft recovery: sessionStorage in the same tab, active staff session only.
  // Deliberately excludes customer identifiers/contact, serials, notes, files, prices, passwords and tokens.
  const scope=document.querySelector('meta[name="ccs-r63-draft-scope"]')?.content||'';
@@ -194,6 +239,104 @@ const start=()=>{
    discard.addEventListener('click',()=>{removeDraft(id);box.remove();});box.append(msg,restore,discard);form.prepend(box);
   }
  }
+
+ // Request-scoped, non-blocking loading indicators. Never submit, retry or navigate on behalf of a user.
+ // Native navigation and accepted form submissions keep the spinner until pagehide; explicit
+ // fetch/XHR actions keep it until the request settles. No spinner for purely local buttons.
+ function installLoading(){
+  let intent=null,intentTimer=0,navOp=null;
+  const ops=new Map();
+  const clock=()=>performance.now();
+  const valid=el=>el&&el.isConnected&&!el.disabled;
+  function localUrl(raw){try{const u=new URL(raw,location.href);return u.origin===location.origin&&/^https?:$/.test(u.protocol)?u:null;}catch(_){return null;}}
+  function action(e){const el=e.target?.closest?.('a[href],button,input[type=submit],input[type=image]');if(!valid(el)||el.matches('[disabled],[aria-disabled=true]'))return null;return el;}
+  function setIntent(el){clear(intentTimer);intent=el;intentTimer=setTimeout(()=>{intent=null;},0);}
+  function clearOp(op){
+   if(!op||op.done)return;op.done=true;clear(op.delay);clear(op.expiry);clearInterval(op.tick);
+   const el=op.el;if(ops.get(el)!==op)return;ops.delete(el);
+   op.ring?.remove();el.classList.remove('ccs-r4-busy');delete el.dataset.r4Wait;
+   if(op.oldBusy===null)el.removeAttribute('aria-busy');else el.setAttribute('aria-busy',op.oldBusy);
+   if(navOp===op)navOp=null;
+  }
+  function render(op){
+   if(op.done)return;if(!valid(op.el)){clearOp(op);return;}
+   const elapsed=clock()-op.began;op.el.dataset.r4Wait=elapsed>=3000?'red':elapsed>=1500?'orange':'normal';
+   op.ring.title='Waiting for response: '+timeLabel(elapsed);
+  }
+  function begin(el,nav=false){
+   if(!valid(el))return null;
+   const old=ops.get(el);if(old){if(nav){old.nav=true;navOp=old;}else old.count++;return old;}
+   const op={el,began:clock(),oldBusy:el.getAttribute('aria-busy'),ring:null,done:false,nav,count:nav?0:1,delay:0,tick:0,expiry:0};
+   ops.set(el,op);if(nav){if(navOp&&navOp!==op)clearOp(navOp);navOp=op;}
+   op.delay=setTimeout(()=>{
+    if(op.done||!valid(el)){clearOp(op);return;}
+    // Input elements cannot contain children. Use aria-busy without inserting a ring.
+    if(el.tagName!=='INPUT'){
+     const ring=document.createElement('span');ring.className='ccs-r4-ring';ring.setAttribute('aria-hidden','true');op.ring=ring;el.appendChild(ring);
+    }
+    el.classList.add('ccs-r4-busy');el.setAttribute('aria-busy','true');
+    if(op.ring){render(op);op.tick=setInterval(()=>render(op),250);}
+   },120);
+   // A navigation may be cancelled by the browser; never leave a stale spinner indefinitely.
+   if(nav)op.expiry=setTimeout(()=>clearOp(op),120000);
+   return op;
+  }
+  function finish(op){if(!op||op.done)return;op.count=Math.max(0,op.count-1);if(!op.nav&&op.count===0)clearOp(op);}
+  function navStart(el){if(navOp&&navOp.el!==el)clearOp(navOp);const op=begin(el,true);if(op&&!op.expiry)op.expiry=setTimeout(()=>clearOp(op),120000);return op;}
+  function usableLink(el,e){if(el.tagName!=='A'||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||el.hasAttribute('download')||(el.target&&el.target!=='_self'))return false;
+   const u=localUrl(el.href);return !!u&&(u.pathname!==location.pathname||u.search!==location.search||!u.hash)&&!el.matches('[aria-disabled=true]');
+  }
+  document.addEventListener('click',e=>{
+   const el=action(e);if(!el)return;
+   if(e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+   setIntent(el);
+   if(usableLink(el,e)){
+    // If a handler cancels the navigation (dialog, validation, offline guard), no false spinner.
+    setTimeout(()=>{if(!e.defaultPrevented&&navigator.onLine!==false&&!hardDown())navStart(el);},0);
+   }
+  },true);
+  document.addEventListener('submit',e=>{
+   const form=e.target,el=e.submitter||intent||form.querySelector?.('button[type=submit],input[type=submit]');
+   if(!valid(el)||!localUrl(e.submitter?.formAction||form.action||location.href))return;
+   if((e.submitter?.formTarget||form.target||'_self')!=='_self')return;
+   setIntent(el);
+   setTimeout(()=>{if(!e.defaultPrevented&&!writeBlocked())navStart(el);},0);
+  },true);
+  // Earlier guard is retained, including for direct form.submit().
+  const guardedSubmit=HTMLFormElement.prototype.submit;
+  HTMLFormElement.prototype.submit=function(){
+   if(intent&&localUrl(this.action||location.href)&&(!this.target||this.target==='_self')&&(!isWriteForm(this)||!writeBlocked()))navStart(intent);
+   return guardedSubmit.apply(this,arguments);
+  };
+  // The earlier connectivity guard wraps fetch; wrapping it here does not bypass save protection.
+  const guardedFetch=window.fetch;
+  window.fetch=async function(input,init){
+   const raw=typeof input==='string'||input instanceof URL?String(input):input?.url;
+   const u=localUrl(raw);const op=intent&&u&&!/\/ccs-connectivity\/ping\/?$/.test(u.pathname)?begin(intent):null;
+   try{return await guardedFetch.call(this,input,init);}finally{finish(op);}
+  };
+  if(window.XMLHttpRequest){
+   const proto=window.XMLHttpRequest.prototype,open=proto.open,send=proto.send,urls=new WeakMap();
+   proto.open=function(method,url){urls.set(this,url);return open.apply(this,arguments);};
+   proto.send=function(){
+    const u=localUrl(urls.get(this));const op=intent&&u?begin(intent):null;
+    const done=()=>finish(op);if(op)this.addEventListener('loadend',done,{once:true});
+    try{return send.apply(this,arguments);}catch(error){if(op)this.removeEventListener('loadend',done);done();throw error;}
+   };
+  }
+  // Navigation API confirms real browser navigation (including script-driven links).
+  // A cancelled navigate event does not start a second operation.
+  window.navigation?.addEventListener('navigate',e=>{
+   const el=intent;if(!el||e.hashChange||e.downloadRequest!=null||!localUrl(e.destination?.url))return;
+   setTimeout(()=>{if(!e.defaultPrevented)navStart(el);},0);
+  });
+  window.addEventListener('pagehide',()=>{clear(intentTimer);intent=null;for(const op of [...ops.values()])clearOp(op);});
+  window.addEventListener('pageshow',e=>{if(e.persisted)for(const op of [...ops.values()])clearOp(op);});
+  // Browser navigation cancellation/error (where available).
+  window.navigation?.addEventListener('navigateerror',()=>{if(navOp)clearOp(navOp);});
+ }
+ installLoading();
+
  // Modal top-layer placement: one banner, never duplicate notices.
  let placementQueued=false;function queuePlace(){if(placementQueued)return;placementQueued=true;requestAnimationFrame(()=>{placementQueued=false;if(!banner.hidden)place();});}
  const observer=new MutationObserver(records=>{if(records.some(r=>r.type==='attributes'&&r.target.tagName==='DIALOG'||r.type==='childList'&&[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&(n.tagName==='DIALOG'||n.querySelector?.('dialog[open]')))))queuePlace();});
@@ -206,7 +349,7 @@ const start=()=>{
  window.addEventListener('pagehide',()=>{stopped=true;cancel();clearLoss();clear(hide);});
  window.addEventListener('pageshow',event=>{if(event.persisted){stopped=false;if(banner.dataset.state==='connected')dismiss();wake();}});
  if(navigator.connection&&typeof navigator.connection.addEventListener==='function')navigator.connection.addEventListener('change',()=>{if(!document.hidden)wake(true);});
- const api={pauseRefresh:()=>state==='initial'||writeBlocked()||pending>0||Date.now()<pauseUntil, state:()=>state};window.ccsR63=api;sync();offerDrafts();probe(false);
+ const api={pauseRefresh:()=>state==='initial'||trouble()||writeBlocked()||pending>0||Date.now()<pauseUntil, state:()=>state, responseMs:()=>lastResponse};window.ccsR63=api;sync();offerDrafts();probe(false);
 };
 // Existing topbar uses this compatibility flag; keep refresh paused until initial probe resolves.
 window.ccsR48NetworkUnavailable=true;
