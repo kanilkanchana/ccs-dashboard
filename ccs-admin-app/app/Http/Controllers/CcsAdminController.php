@@ -188,10 +188,21 @@ class CcsAdminController extends Controller
     public function jobs(Request $request)
     {
         if(app(\App\Services\CcsAdministration::class)->role($request->user())==='technician')return app(CcsTechnicianController::class)->jobs($request);
-        $request->validate(['q'=>['nullable','string','max:150'],'category'=>['nullable','in:hybrid_battery,abs_brakes,diagnostics,parts_other'],'job_status'=>['nullable','in:'.implode(',',self::STATUSES)],'workshop_status'=>['nullable','in:pending,in_progress,ready,completed,delivered,cancelled'],'customer_id'=>['nullable','integer','exists:customers,id'],'job_id'=>['nullable','integer','min:1'],'stage'=>['nullable','in:received,in_progress,awaiting_parts,awaiting_approval,ready,completed,delivered'],'vehicle_id'=>['nullable','integer','min:1'],'received_date'=>['nullable','date_format:Y-m-d'],'technician'=>['nullable','string','max:150']]);
+        $request->validate(['q'=>['nullable','string','max:150'],'category'=>['nullable','in:hybrid_battery,abs_brakes,diagnostics,parts_other'],'job_status'=>['nullable','in:'.implode(',',self::STATUSES)],'workshop_status'=>['nullable','in:pending,in_progress,ready,completed,delivered,cancelled'],'customer_id'=>['nullable','integer','exists:customers,id'],'job_id'=>['nullable','integer','min:1'],'stage'=>['nullable','in:received,in_progress,awaiting_parts,awaiting_approval,ready,completed,delivered'],'vehicle_id'=>['nullable','integer','min:1'],'received_date'=>['nullable','date_format:Y-m-d'],'technician'=>['nullable','string','max:150'],'repeat_job_id'=>['nullable','integer','min:1']]);
         $search=trim((string)$request->query('q',''));$category=(string)$request->query('category','');$jobStatus=(string)$request->query('job_status','');$stage=(string)$request->query('stage','');$selectedCustomerId=$request->filled('customer_id')?(int)$request->query('customer_id'):null;
         $customers=DB::table('customers')->where('is_system_walkin',false)->whereNull('deleted_at')->orderBy('name')->get(['id','name','phone','customer_code']);
-        $vehicles=DB::table('vehicles as v')->join('customers as c','c.id','=','v.customer_id')->whereNull('v.deleted_at')->whereNull('c.deleted_at')->where('v.id',(int)old('vehicle_id',$request->query('vehicle_id',0)))->select('v.*','c.name as customer_name','c.customer_code','c.phone')->get();
+        // Repeat intake reads an existing delivered job; only the normal save action creates a new job.
+        $repeatJob = null;
+        if ($request->boolean('new') && $request->filled('repeat_job_id')) {
+            $repeatJob = $this->jobQuery()
+                ->where('j.id', (int) $request->query('repeat_job_id'))
+                ->whereIn('j.status', ['delivered', 'closed'])
+                ->where(fn ($q) => $q->whereNull('j.service_type')->orWhere('j.service_type', '!=', \App\Services\CcsRegisteredPos::SERVICE))
+                ->first();
+            abort_unless($repeatJob, 404);
+        }
+        $intakeVehicleId = (int) old('vehicle_id', $repeatJob?->vehicle_id ?? $request->query('vehicle_id', 0));
+        $vehicles=DB::table('vehicles as v')->join('customers as c','c.id','=','v.customer_id')->whereNull('v.deleted_at')->whereNull('c.deleted_at')->where('v.id',$intakeVehicleId)->select('v.*','c.name as customer_name','c.customer_code','c.phone')->get();
         if ($request->expectsJson() && $request->boolean('new') &&
             ($request->boolean('vehicle_result') || $request->header('X-CCS-Job-Vehicle') === '1')) {
             $vehicle = DB::table('vehicles as v')->join('customers as c','c.id','=','v.customer_id')
@@ -241,7 +252,7 @@ SQL
         foreach($invoiceSummaries as $invoice){$paid=$receipts->get($invoice->id,collect())->sum(fn($p)=>(int)round((float)$p->amount_lkr*100));$invoice->paid_lkr=$paid/100;$invoice->due_lkr=max(0,(int)round((float)$invoice->total_lkr*100)-$paid)/100;}
         $linkedParts=DB::table('invoice_items as item')->join('invoices as inv','inv.id','=','item.invoice_id')->whereIn('inv.repair_job_id',$ids)->where('inv.status','!=','void')->select('item.description','item.serial_number','item.quantity','item.item_origin','item.stock_managed','inv.repair_job_id','inv.invoice_number','inv.id as invoice_id','inv.status')->get()->groupBy('repair_job_id');
         $employees=app(\App\Services\CcsEmployeeNames::class)->all();$statuses=self::STATUSES;$statusLabels=$this->jobStatusLabels();$manualStatusLabels=self::MANUAL_JOB_STATUSES;
-        return view('ccs.jobs',compact('customers','vehicles','jobs','selectedJob','statuses','statusLabels','search','category','jobStatus','stage','selectedCustomerId','linkedParts','invoiceSummaries','employees','statusCounts','manualStatusLabels'));
+        return view('ccs.jobs',compact('customers','vehicles','jobs','selectedJob','statuses','statusLabels','search','category','jobStatus','stage','selectedCustomerId','linkedParts','invoiceSummaries','employees','statusCounts','manualStatusLabels','repeatJob','intakeVehicleId'));
     }
     private function jobFields(Request $request): array
     {

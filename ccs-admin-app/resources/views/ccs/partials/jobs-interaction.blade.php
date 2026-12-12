@@ -11,7 +11,9 @@
     const vehicle = form.elements.vehicle_id;
     const vehicleQuery = document.getElementById('rj_vehicle_query');
     const vehicleInfo = document.getElementById('ccsIntakeVehicle');
-    const draftKey = {{ Illuminate\Support\Js::from('ccs-job-draft-v1:'.auth()->id().':'.url('/')) }};
+    const repeatJobId = {{ Illuminate\Support\Js::from($repeatJob?->id) }};
+    const hasOldIntakeInput = {{ Illuminate\Support\Js::from((bool)old('create_job')) }};
+    const draftKey = {{ Illuminate\Support\Js::from('ccs-job-draft-v1:'.auth()->id().':'.url('/').($repeatJob ? ':repeat:'.$repeatJob->id : '')) }};
     const draftFields = [...form.elements].filter(field => field.name && !['_token','create_job'].includes(field.name));
     let current = 0;
 
@@ -61,12 +63,12 @@
     }
 
     function restoreDraft() {
-        if (vehicle.value || form.elements.complaint.value) return;
+        if (repeatJobId ? hasOldIntakeInput : (vehicle.value || form.elements.complaint.value)) return;
         try {
             const draft = JSON.parse(sessionStorage.getItem(draftKey) || 'null');
             if (!draft) return;
             if (draft.vehicle?.value) {
-                vehicle.add(new Option(draft.vehicle.label,draft.vehicle.value));
+                if (![...vehicle.options].some(option => option.value === String(draft.vehicle.value))) vehicle.add(new Option(draft.vehicle.label,draft.vehicle.value));
                 vehicleQuery.value = draft.vehicle.query;
                 document.getElementById('rj_vehicle_selected').textContent = draft.vehicle.label;
             }
